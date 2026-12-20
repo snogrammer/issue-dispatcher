@@ -65,6 +65,8 @@ export const API_ENDPOINTS = [
   "/api/logout",
   "/api/runs",
   "/api/costs",
+  "/api/projects",
+  "/api/activity",
   "/api/work/:owner/:repo/:issue",
   "/api/config",
   ...ACTIONS.map((action) => `/api/actions/${action}`),
@@ -137,19 +139,45 @@ export async function handleApi(
   }
 
   if (path === "/api/costs" && method === "GET") {
-    const days = Math.min(Math.max(intParam(url.searchParams, "days") ?? 30, 1), 365);
-    const now = (deps.now ?? (() => new Date()))();
-    // From midnight UTC `days - 1` days ago, so the chart has exactly `days` bars.
-    const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    since.setTime(since.getTime() - (days - 1) * DAY_MS);
+    const { days, since } = period(deps, url.searchParams, 30);
+    const repo = param(url.searchParams, "repo");
+    const summary = deps.store.costSummary(since);
+    const byRepo =
+      repo === undefined ? summary.byRepo : summary.byRepo.filter((r) => r.repo === repo);
+    const total =
+      repo === undefined
+        ? summary
+        : {
+            ...(byRepo[0] ?? { runs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0 }),
+            byRepo,
+          };
     return ok({
       days,
       since: since.toISOString(),
-      byDay: deps.store.costByDay(since),
-      byRepo: deps.store.costSummary(since).byRepo,
-      byModel: deps.store.costByModel(since),
-      total: deps.store.costSummary(since),
+      byDay: deps.store.costByDay(since, repo),
+      byRepo,
+      byModel: deps.store.costByModel(since, repo),
+      total,
     });
+  }
+
+  if (path === "/api/projects" && method === "GET") {
+    const { days, since } = period(deps, url.searchParams, 7);
+    return ok({ days, since: since.toISOString(), repos: deps.store.repoStats(since) });
+  }
+
+  if (path === "/api/activity" && method === "GET") {
+    const q = url.searchParams;
+    const before = param(q, "before");
+    if (before !== undefined && Number.isNaN(Date.parse(before))) {
+      throw new HttpError(400, "before must be an ISO time");
+    }
+    const events = deps.store.activity({
+      repo: param(q, "repo"),
+      before,
+      limit: Math.min(intParam(q, "limit") ?? 50, 500),
+    });
+    return ok({ events, next: events.at(-1)?.at ?? null });
   }
 
   const work = /^\/api\/work\/([\w.-]+)\/([\w.-]+)\/(\d+)$/.exec(path);
@@ -251,6 +279,22 @@ export async function readJson(request: IncomingMessage): Promise<unknown> {
   } catch {
     throw new HttpError(400, "invalid JSON");
   }
+}
+
+/**
+ * `?days=` (1–365, default `fallback`) and the period's start: midnight UTC `days - 1` days
+ * ago, so a daily chart has exactly `days` bars.
+ */
+function period(
+  deps: ApiDeps,
+  query: URLSearchParams,
+  fallback: number,
+): { days: number; since: Date } {
+  const days = Math.min(Math.max(intParam(query, "days") ?? fallback, 1), 365);
+  const now = (deps.now ?? (() => new Date()))();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  since.setTime(since.getTime() - (days - 1) * DAY_MS);
+  return { days, since };
 }
 
 function param(query: URLSearchParams, name: string): string | undefined {

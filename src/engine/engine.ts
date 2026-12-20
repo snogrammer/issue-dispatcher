@@ -107,6 +107,8 @@ export interface EngineSnapshot {
   running: { repo: string; issue: number; phase: Phase; startedAt: Date }[];
   /** Assigned tickets (issues and PRs) waiting for a free slot, in pickup order per repo. */
   queue: QueuedTicket[];
+  /** Titles of held issues as last read from Gitea, keyed `owner/name#n` (for the dashboard). */
+  titles: Record<string, string>;
 }
 
 export interface QueuedTicket {
@@ -154,6 +156,8 @@ export class Engine {
   private repos: WatchedRepo[] = [];
   /** Tickets assigned to the bot and waiting, per repo, as of the last poll. */
   private readonly queue = new Map<string, QueuedTicket[]>();
+  /** Held issues' titles, `owner/name#n` → title, refreshed on every reconcile. */
+  private readonly titles = new Map<string, string>();
   /** Skipped repos from the last refresh, keyed by name, so each skip is logged once. */
   private skipped = new Map<string, string>();
   /** `owner/name#n` issues already told their repo is empty (or found already told). */
@@ -211,6 +215,7 @@ export class Engine {
         startedAt: run.startedAt,
       })),
       queue: this.repos.flatMap((repo) => this.queue.get(repo.fullName) ?? []),
+      titles: Object.fromEntries(this.titles),
     };
   }
 
@@ -474,6 +479,7 @@ export class Engine {
     if (!this.hasCapacity() || this.governor.pickupsPaused()) return;
     const next = await this.pickNext(repo, candidates);
     if (!next) return;
+    this.rememberTitle(repo, next);
     await this.begin(repo, next);
     this.setQueue(
       repo,
@@ -503,8 +509,16 @@ export class Engine {
     );
   }
 
+  private rememberTitle(repo: WatchedRepo, issue: Issue): void {
+    // Only the held issue per repo matters; drop the rest so the map can't grow.
+    const prefix = `${repo.fullName}#`;
+    for (const key of this.titles.keys()) if (key.startsWith(prefix)) this.titles.delete(key);
+    this.titles.set(`${prefix}${String(issue.number)}`, issue.title);
+  }
+
   private async reconcileActive(repo: WatchedRepo, number: number): Promise<void> {
     const issue = await this.fetchIssue(repo, number);
+    if (issue !== undefined) this.rememberTitle(repo, issue);
     if (issue === undefined || issue.state === "closed") {
       await this.stopWork(repo, number, issue, "the issue was closed");
       return;

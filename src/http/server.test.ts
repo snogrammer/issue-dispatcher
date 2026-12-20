@@ -55,6 +55,7 @@ function deps(options: Options = {}) {
     skipped: [],
     running: [],
     queue: [],
+    titles: {},
     ...options.snapshot,
   };
   const control = { pollNow: vi.fn() };
@@ -239,6 +240,7 @@ describe("status server", () => {
         running: [running],
         ciBusy: true,
         skipped: [{ name: "org/new", reason: "empty" }],
+        titles: { "org/a#4": "Held issue" },
         queue: [
           { repo: "org/a", number: 9, title: "Next", pullRequest: false, priority: "high" },
           { repo: "org/a", number: 11, title: "Fix PR", pullRequest: true, priority: "normal" },
@@ -272,6 +274,7 @@ describe("status server", () => {
           repo: "org/a",
           issue: 4,
           state: "in-review",
+          title: "Held issue",
           branch: "claude/4-x",
           pullRequests: [5],
           fixAttempts: 1,
@@ -388,6 +391,10 @@ describe("status server", () => {
       for (const path of ["/landing.js", "/app.css", "/brand/favicon/favicon.svg"]) {
         expect((await call(path)).code, path).toBe(200);
       }
+      // The landing page needs the self-hosted fonts before anyone logs in.
+      const font = await call("/brand/fonts/InterVariable.woff2");
+      expect(font.code).toBe(200);
+      expect(font.headers.get("content-type")).toBe("font/woff2");
       for (const path of ["/index.html", "/app.js", "/landing.html", "/nope"]) {
         const result = await call(path);
         expect(result.code, path).toBe(302);
@@ -398,6 +405,8 @@ describe("status server", () => {
         "/status",
         "/api/runs",
         "/api/costs",
+        "/api/projects",
+        "/api/activity",
         "/api/config",
         "/api/logs",
         "/api/logs/stream",
@@ -608,6 +617,58 @@ describe("status server", () => {
         ],
         total: { runs: 4, costUsd: 3 },
       });
+    });
+
+    it("narrows costs to one repo", async () => {
+      const { d, store } = deps();
+      seed(store);
+      server = await startStatusServer(d, 0);
+      const { body } = await call("/api/costs?days=7&repo=org/b", { auth: true });
+      expect(body).toMatchObject({
+        byDay: [{ day: "2026-06-01", runs: 2, costUsd: 1 }],
+        byRepo: [{ repo: "org/b", costUsd: 1 }],
+        byModel: [
+          { model: "opus", costUsd: 1 },
+          { model: null, costUsd: 0 },
+        ],
+        total: { runs: 2, costUsd: 1 },
+      });
+      const none = await call("/api/costs?repo=org/zzz", { auth: true });
+      expect(none.body).toMatchObject({ byDay: [], byRepo: [], total: { runs: 0, costUsd: 0 } });
+    });
+
+    it("sums outcomes per project", async () => {
+      const { d, store } = deps();
+      seed(store);
+      server = await startStatusServer(d, 0);
+      const { code, body } = await call("/api/projects?days=7", { auth: true });
+      expect(code).toBe(200);
+      expect(body).toMatchObject({
+        days: 7,
+        since: "2026-05-26T00:00:00.000Z",
+        repos: [
+          { repo: "org/a", runs: 2, costUsd: 2, exits: { success: 2 }, running: 0 },
+          { repo: "org/b", runs: 2, costUsd: 1, exits: { success: 1 }, running: 1 },
+        ],
+      });
+    });
+
+    it("lists activity newest first and pages it", async () => {
+      const { d, store, clock } = deps();
+      seed(store);
+      clock.now = new Date(T0.getTime() + 60_000);
+      store.claim("org/a", 5);
+      store.release("org/a", "done");
+      server = await startStatusServer(d, 0);
+      const { body } = await call("/api/activity?limit=3", { auth: true });
+      const events = body.events as { kind: string; at: string }[];
+      // Every seeded run shares T0; only the later release has a fixed place.
+      expect(events.map((e) => e.kind)[0]).toBe("work.done");
+      expect(events).toHaveLength(3);
+      expect(body.next).toBe(events.at(-1)?.at);
+      const repo = await call("/api/activity?repo=org/a&limit=50", { auth: true });
+      expect((repo.body.events as { repo: string }[]).every((e) => e.repo === "org/a")).toBe(true);
+      expect((await call("/api/activity?before=yesterday", { auth: true })).code).toBe(400);
     });
 
     it("shows one issue's work and runs", async () => {

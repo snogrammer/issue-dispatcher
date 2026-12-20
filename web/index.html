@@ -8,30 +8,75 @@
     <link rel="icon" href="/brand/favicon/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/brand/favicon/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/brand/favicon/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/brand/fonts/InterVariable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/brand/web/brand-variables.css" />
     <link rel="stylesheet" href="/app.css" />
+    <link rel="modulepreload" href="/js/api.js" />
+    <link rel="modulepreload" href="/js/router.js" />
+    <link rel="modulepreload" href="/js/board.js" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
+    <a class="skip" href="#view">Skip to content</a>
     <div class="shell">
-      <aside class="sidebar">
+      <aside class="rail">
         <a class="brand" href="#/">
           <img src="/brand/svg/issuedispatcher-wordmark-light.svg" alt="IssueDispatcher" />
         </a>
         <nav class="nav" aria-label="Pages">
-          <a href="#/" data-page="overview">Overview</a>
-          <a href="#/work" data-page="work">Work</a>
-          <a href="#/runs" data-page="runs">Runs &amp; costs</a>
-          <a href="#/config" data-page="config">Config</a>
-          <a href="#/logs" data-page="logs">Logs</a>
+          <a href="#/" data-page="overview" data-icon="overview">Overview</a>
+          <a href="#/projects" data-page="projects" data-icon="projects">Projects</a>
+          <a href="#/activity" data-page="activity" data-icon="activity">Activity</a>
+          <a href="#/runs" data-page="runs" data-icon="runs">Runs &amp; costs</a>
+          <a href="#/config" data-page="config" data-icon="config">Config</a>
+          <a href="#/logs" data-page="logs" data-icon="logs">Logs</a>
         </nav>
-        <div class="sidebar-foot">
+        <button
+          type="button"
+          class="palette-hint"
+          id="palette-hint"
+          aria-label="Search and commands"
+        >
+          <span>Jump to…</span><kbd>⌘K</kbd>
+        </button>
+        <div class="rail-foot">
           <div class="health" id="health"><span class="dot"></span><span>Connecting…</span></div>
           <div class="session" id="session"></div>
         </div>
       </aside>
       <main id="view" class="view" tabindex="-1"></main>
     </div>
+
+    <dialog id="palette" class="palette" aria-label="Search and commands">
+      <div class="pal-search">
+        <input
+          type="text"
+          placeholder="Jump to a page, project, issue or action…"
+          aria-label="Search"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="pal-list"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <kbd>esc</kbd>
+      </div>
+      <ul class="pal-list" id="pal-list" role="listbox"></ul>
+      <footer class="pal-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+        <span><kbd>↵</kbd> open</span>
+        <span
+          ><kbd>g</kbd> then <kbd>o</kbd> <kbd>p</kbd> <kbd>a</kbd> <kbd>r</kbd> <kbd>c</kbd>
+          <kbd>l</kbd> jumps</span
+        >
+      </footer>
+    </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>

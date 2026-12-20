@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-20T06:02:37.918Z",
+  "generatedAt": "2026-12-20T17:45:29.833Z",
   "title": "Design System: IssueDispatcher",
   "extensions": {
     "colorMeta": {
@@ -324,6 +324,22 @@
           "oklch(95% 0.008 256.3)"
         ]
       },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "Border Strong",
+        "canonical": "#C3CFDF",
+        "oklch": "oklch(85% 0.026 255.6)",
+        "tonalRamp": [
+          "oklch(15% 0.012 255.6)",
+          "oklch(27% 0.019 255.6)",
+          "oklch(39% 0.026 255.6)",
+          "oklch(51% 0.026 255.6)",
+          "oklch(63% 0.026 255.6)",
+          "oklch(75% 0.026 255.6)",
+          "oklch(86% 0.019 255.6)",
+          "oklch(95% 0.012 255.6)"
+        ]
+      },
       "rail-text": {
         "role": "neutral",
         "displayName": "Rail Text",
@@ -354,6 +370,22 @@
           "oklch(75% 0.023 252.2)",
           "oklch(86% 0.017 252.2)",
           "oklch(95% 0.01 252.2)"
+        ]
+      },
+      "navy-link": {
+        "role": "primary",
+        "displayName": "Navy Link",
+        "canonical": "#8FBCFF",
+        "oklch": "oklch(78.9% 0.108 258.1)",
+        "tonalRamp": [
+          "oklch(15% 0.049 258.1)",
+          "oklch(27% 0.081 258.1)",
+          "oklch(39% 0.108 258.1)",
+          "oklch(51% 0.108 258.1)",
+          "oklch(63% 0.108 258.1)",
+          "oklch(75% 0.108 258.1)",
+          "oklch(86% 0.081 258.1)",
+          "oklch(95% 0.049 258.1)"
         ]
       },
       "white": {
@@ -536,67 +568,179 @@
     "typographyMeta": {
       "page-title": {
         "displayName": "Page title",
-        "purpose": "One per page, in the page head."
+        "purpose": "One per page, in the page head or the deck head. 26px below 820px."
+      },
+      "vital-value": {
+        "displayName": "Vital value",
+        "purpose": "Numbers in the deck's vitals strip. 24px below 820px."
+      },
+      "tile-value": {
+        "displayName": "Tile value",
+        "purpose": "Headline number in a stat row on Runs & costs and project pages."
+      },
+      "card-title": {
+        "displayName": "Card title",
+        "purpose": "A project card's name."
       },
       "section-title": {
         "displayName": "Section title",
         "purpose": "Card headings."
       },
-      "tile-value": {
-        "displayName": "Tile value",
-        "purpose": "Headline number in a stat tile."
-      },
       "body": {
         "displayName": "Body",
         "purpose": "Everything else."
       },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Back links, segmented items, chips, more links, fact labels, day heads."
+      },
       "label": {
         "displayName": "Label",
-        "purpose": "Uppercase tile labels and pills."
+        "purpose": "Stat, vital and table-head labels, pills, count chips, sub-lines. Sentence case."
       },
-      "table-head": {
-        "displayName": "Table head",
-        "purpose": "Uppercase muted table headers."
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Priority tags and palette group heads; source badges, chart axes and kbd lighter."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Logs, editors, config keys, code, detail rows."
+        "purpose": "Logs, editors, config keys, branches, issue numbers, code, detail rows."
       }
     },
     "shadows": [
       {
         "name": "card-ambient",
         "value": "0 1px 2px rgba(11, 23, 38, 0.06), 0 4px 12px rgba(11, 23, 38, 0.05)",
-        "purpose": "Resting cards and tiles, light mode (--shadow-card)."
+        "purpose": "Resting cards, stat rows, project cards, timeline; light mode (--shadow-card)."
       },
       {
         "name": "card-ambient-dark",
         "value": "0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.2)",
-        "purpose": "Resting cards and tiles, dark mode (--shadow-card)."
+        "purpose": "Resting cards, dark mode (--shadow-card)."
       },
       {
         "name": "float",
         "value": "0 8px 24px rgba(11, 23, 38, 0.18)",
-        "purpose": "Sticky config save bar."
+        "purpose": "Save bar, toast, command palette; light mode (--shadow-float)."
       },
       {
-        "name": "toast",
-        "value": "0 8px 24px rgba(11, 23, 38, 0.3)",
-        "purpose": "Toast, the top layer."
+        "name": "float-dark",
+        "value": "0 12px 32px rgba(0, 0, 0, 0.45)",
+        "purpose": "Save bar, toast, command palette; dark mode (--shadow-float)."
+      },
+      {
+        "name": "board-card",
+        "value": "0 2px 6px rgba(0, 0, 0, 0.22)",
+        "purpose": "Board cards resting on the navy deck."
+      },
+      {
+        "name": "board-card-live",
+        "value": "0 2px 6px rgba(0, 0, 0, 0.22), 0 6px 18px rgba(19, 191, 232, 0.14)",
+        "purpose": "A live board card: the resting shadow plus a faint cyan glow."
+      },
+      {
+        "name": "segment",
+        "value": "0 1px 2px rgba(11, 23, 38, 0.12)",
+        "purpose": "Selected item in a segmented control on paper."
       },
       {
         "name": "state-ring",
-        "value": "0 0 0 3px rgba(69, 165, 47, 0.25)",
-        "purpose": "Health dot ring (orange at 25% when unhealthy)."
-      },
-      {
-        "name": "rail-marker",
-        "value": "inset 3px 0 0 #13BFE8",
-        "purpose": "Active nav item marker."
+        "value": "0 0 0 3px rgba(255, 90, 54, 0.25)",
+        "purpose": "Unhealthy health dot; cyan at 25% for a live project dot or live step node."
       }
     ],
-    "motion": [],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Default curve for every short transition (--ease-out)."
+      },
+      {
+        "name": "ease-glide",
+        "value": "cubic-bezier(0.22, 1.2, 0.36, 1)",
+        "purpose": "The board card glide, with a slight overshoot (--ease-glide)."
+      },
+      {
+        "name": "board-glide",
+        "value": "460ms",
+        "purpose": "Card move between lanes: View Transition group, or FLIP fallback, on ease-glide."
+      },
+      {
+        "name": "card-crossfade",
+        "value": "180ms",
+        "purpose": "A moving card's old and new images, clipped to the card."
+      },
+      {
+        "name": "card-enter",
+        "value": "240ms",
+        "purpose": "New card: scale 0.92 and 6px up to rest, fading in."
+      },
+      {
+        "name": "card-exit",
+        "value": "200ms",
+        "purpose": "Removed card: scale to 0.9, fading out."
+      },
+      {
+        "name": "stamp",
+        "value": "320ms",
+        "purpose": "Done / Dropped stamp lands from 1.12 scale."
+      },
+      {
+        "name": "stamp-hold",
+        "value": "1800ms",
+        "purpose": "Time a stamped card stays before it leaves the board."
+      },
+      {
+        "name": "page-fade",
+        "value": "180ms",
+        "purpose": "New page fades in over the opaque old one."
+      },
+      {
+        "name": "number-tween",
+        "value": "600ms ease-out-expo",
+        "purpose": "Vitals and counts count to their new value."
+      },
+      {
+        "name": "poll-sweep",
+        "value": "900ms",
+        "purpose": "Live-gradient line draws across the deck foot and retracts when a poll lands."
+      },
+      {
+        "name": "live-border",
+        "value": "3.2s linear infinite",
+        "purpose": "Conic gradient border rotation on live cards."
+      },
+      {
+        "name": "live-current",
+        "value": "1.8s linear infinite",
+        "purpose": "Flowing gradient strip along a live card's foot."
+      },
+      {
+        "name": "hover",
+        "value": "150ms",
+        "purpose": "Hover colour and border changes (row hover 120ms)."
+      },
+      {
+        "name": "palette-open",
+        "value": "160ms",
+        "purpose": "Command palette opens: fade and 6px drop."
+      },
+      {
+        "name": "toast",
+        "value": "200ms",
+        "purpose": "Toast enters: fade and 8px rise."
+      },
+      {
+        "name": "chart-draw",
+        "value": "420ms / 520ms",
+        "purpose": "Chart bars grow and cost fills widen on first draw."
+      }
+    ],
     "breakpoints": [
+      {
+        "name": "board-two-up",
+        "value": "1180px"
+      },
       {
         "name": "rail-collapse",
         "value": "820px"
@@ -610,23 +754,23 @@
       "refersTo": "button-primary",
       "description": "The one main action in a view: Save, Log in, Resume pickups.",
       "html": "<button class=\"ds-btn ds-btn-primary\">Save changes</button>",
-      "css": ".ds-btn{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font:600 14px/1.5 var(--font);border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;}.ds-btn-primary{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}.ds-btn:hover{border-color:var(--id-blue)}.ds-btn-primary:hover{background:#1a56bb;border-color:#1a56bb}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-btn:active{transform:translateY(1px)}.ds-btn:disabled{opacity:.5;cursor:not-allowed}"
+      "css": ".ds-btn{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font:600 14px/1.5 var(--font);display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;transition:background-color 150ms var(--ease-out),border-color 150ms var(--ease-out)}.ds-btn-primary{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}.ds-btn-primary:hover{background:#1a56bb;border-color:#1a56bb}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{transform:translateY(1px)}.ds-btn:disabled{opacity:.5;cursor:not-allowed}"
     },
     {
       "name": "Default Button",
       "kind": "button",
       "refersTo": "button",
       "description": "Secondary actions: Poll now, Reset, filters.",
-      "html": "<button class=\"ds-btn\">Poll now</button>",
-      "css": ".ds-btn{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font:600 14px/1.5 var(--font);border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;}.ds-btn:hover{border-color:var(--id-blue)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-btn:active{background:var(--surface-2)}.ds-btn:disabled{opacity:.5;cursor:not-allowed}"
+      "html": "<button class=\"ds-btn\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 12a8 8 0 1 1-2.34-5.66\"/><path d=\"M20 4v4.5h-4.5\"/></svg>Poll now</button>",
+      "css": ".ds-btn{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font:600 14px/1.5 var(--font);display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;transition:background-color 150ms var(--ease-out),border-color 150ms var(--ease-out)}.ds-btn:hover{border-color:var(--id-blue)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{transform:translateY(1px)}.ds-btn:disabled{opacity:.5;cursor:not-allowed}"
     },
     {
       "name": "Danger Button",
       "kind": "button",
       "refersTo": "button-danger",
       "description": "Kill-switch and destructive actions: Pause pickups, Clear pause.",
-      "html": "<button class=\"ds-btn ds-btn-danger\">Pause pickups</button>",
-      "css": ".ds-btn{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font:600 14px/1.5 var(--font);border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;}.ds-btn-danger{border-color:var(--id-orange);color:#b8330f}.ds-btn-danger:hover{background:rgba(255,90,54,.08)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-btn:active{background:rgba(255,90,54,.14)}"
+      "html": "<button class=\"ds-btn ds-btn-danger\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5v14\"/><path d=\"M16 5v14\"/></svg>Pause pickups</button>",
+      "css": ".ds-btn{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font:600 14px/1.5 var(--font);display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;transition:background-color 150ms var(--ease-out),border-color 150ms var(--ease-out)}.ds-btn-danger{border-color:var(--id-orange);color:#b8330f}.ds-btn-danger:hover{background:rgba(255,90,54,.08)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{transform:translateY(1px)}"
     },
     {
       "name": "Text Input",
@@ -634,7 +778,7 @@
       "refersTo": "input",
       "description": "Filters and config values.",
       "html": "<input class=\"ds-input\" placeholder=\"Filter logs\" />",
-      "css": ".ds-input{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font:14px/1.5 var(--font);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 9px}.ds-input:hover{border-color:var(--muted)}.ds-input:focus,.ds-input:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}"
+      "css": ".ds-input{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font:14px/1.5 var(--font);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 9px;transition:border-color 150ms var(--ease-out)}.ds-input:hover{border-color:var(--border-strong)}.ds-input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
     },
     {
       "name": "Status Pills",
@@ -642,23 +786,47 @@
       "refersTo": "pill",
       "description": "State at a glance: cyan active, purple waiting, green ok, orange trouble.",
       "html": "<span class=\"ds-pill ds-pill-active\">working</span> <span class=\"ds-pill ds-pill-review\">in-review</span> <span class=\"ds-pill ds-pill-ok\">done</span> <span class=\"ds-pill ds-pill-warn\">blocked</span> <span class=\"ds-pill\">queued</span>",
-      "css": ".ds-pill{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;display:inline-block;padding:1px 9px;border-radius:999px;font:600 12px/1.5 var(--font);background:var(--surface-2);color:var(--text);white-space:nowrap}.ds-pill-active{background:rgba(19,191,232,.16);color:#08708a}.ds-pill-review{background:rgba(106,43,255,.14);color:#5b2ad6}.ds-pill-ok{background:rgba(69,165,47,.16);color:#2b721c}.ds-pill-warn{background:rgba(255,90,54,.14);color:#b8330f}.ds-pill:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-pill:hover{filter:none}.ds-pill:active{filter:none}"
+      "css": ".ds-pill{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:inline-block;padding:1px 9px;border-radius:999px;font:600 12px/1.5 var(--font);background:var(--surface-2);color:var(--text);white-space:nowrap}.ds-pill-active{background:rgba(19,191,232,.16);color:#08708a}.ds-pill-review{background:rgba(106,43,255,.14);color:#5b2ad6}.ds-pill-ok{background:rgba(69,165,47,.16);color:#2b721c}.ds-pill-warn{background:rgba(255,90,54,.14);color:#b8330f}.ds-pill:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}.ds-pill:hover{filter:none}.ds-pill:active{filter:none}"
     },
     {
-      "name": "Stat Tile",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "Headline number on the Overview, with the adopted lifted-card shadow.",
-      "html": "<div class=\"ds-tile\"><div class=\"ds-tile-label\">Cost · 7 days</div><div class=\"ds-tile-value\">$41.20</div><div class=\"ds-tile-sub\">23 runs</div></div>",
-      "css": ".ds-tile{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;font:14px/1.5 var(--font);color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;box-shadow:0 1px 2px rgba(11,23,38,.06),0 4px 12px rgba(11,23,38,.05);min-width:170px}.ds-tile-label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.ds-tile-value{font-size:26px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}.ds-tile-sub{color:var(--muted);font-size:12px}.ds-tile:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-tile:hover{border-color:var(--border)}.ds-tile:active{border-color:var(--border)}"
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Board / List and period pickers; the selected item is a lifted surface tile.",
+      "html": "<nav class=\"ds-seg\"><a class=\"ds-seg-on\" href=\"#\">Board</a><a href=\"#\">List</a></nav>",
+      "css": ".ds-seg{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:inline-flex;padding:3px;gap:2px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font:600 13px/1.5 var(--font)}.ds-seg a{padding:4px 11px;border-radius:7px;color:var(--muted);text-decoration:none;transition:background-color 150ms var(--ease-out),color 150ms var(--ease-out)}.ds-seg a:hover{color:var(--text)}.ds-seg a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-seg a:active{color:var(--text)}.ds-seg a.ds-seg-on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(11,23,38,.12)}"
     },
     {
       "name": "Rail Navigation",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "The navy rail; the active item carries the motion gradient and cyan marker.",
-      "html": "<nav class=\"ds-rail\"><a class=\"ds-nav-item ds-active\" href=\"#\">Overview</a><a class=\"ds-nav-item\" href=\"#\">Work</a><a class=\"ds-nav-item\" href=\"#\">Runs &amp; costs</a><a class=\"ds-nav-item\" href=\"#\">Config</a><a class=\"ds-nav-item\" href=\"#\">Logs</a></nav>",
-      "css": ".ds-rail{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--focus:#13bfe8;display:flex;flex-direction:column;gap:2px;background:var(--id-navy);padding:20px 14px;width:220px;box-sizing:border-box;font:500 14px/1.5 var(--font)}.ds-nav-item{color:#c9d6e6;padding:8px 12px;border-radius:8px;text-decoration:none}.ds-nav-item:hover{background:rgba(255,255,255,.06)}.ds-nav-item:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-nav-item:active{background:rgba(255,255,255,.1)}.ds-active{background:linear-gradient(90deg,rgba(19,191,232,.18),rgba(38,120,255,.12));color:#fff;box-shadow:inset 3px 0 0 var(--id-cyan)}"
+      "description": "The navy rail; the active item carries the live gradient as its border.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-nav-item ds-active\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 4h7v7H4z\"/><path d=\"M13 4h7v4h-7z\"/><path d=\"M13 10h7v10h-7z\"/><path d=\"M4 13h7v7H4z\"/></svg>Overview</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/></svg>Projects</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12h4l2.5-6 5 12 2.5-6h4\"/></svg>Activity</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 5h16v14H4z\"/><path d=\"M7.5 9.5l2.5 2.5-2.5 2.5\"/><path d=\"M12.5 15h4\"/></svg>Logs</a></nav>",
+      "css": ".ds-rail{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--focus:#13bfe8;display:flex;flex-direction:column;gap:2px;background:var(--id-navy);padding:22px 14px;width:232px;box-sizing:border-box;font:550 14px/1.5 var(--font)}.ds-nav-item{display:flex;align-items:center;gap:11px;color:#c9d6e6;padding:8px 12px;border-radius:9px;border:1px solid transparent;text-decoration:none;transition:background-color 150ms var(--ease-out),color 150ms var(--ease-out)}.ds-nav-item svg{color:var(--navy-muted)}.ds-nav-item:hover{background:rgba(255,255,255,.06);color:#fff}.ds-nav-item:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-nav-item:active{background:rgba(255,255,255,.1)}.ds-active{color:#fff;background:linear-gradient(90deg,rgba(19,191,232,.2),rgba(38,120,255,.14) 60%,rgba(106,43,255,.12)) padding-box,linear-gradient(#0b1726,#0b1726) padding-box,linear-gradient(90deg,rgba(19,191,232,.7),rgba(106,43,255,.5)) border-box}.ds-active svg{color:#4fd0f0}"
+    },
+    {
+      "name": "Pipeline Lane and Board Card",
+      "kind": "card",
+      "refersTo": "board-card",
+      "description": "A Working lane on the navy deck: committed cyan header and count chip, one live card with the moving gradient border and foot current.",
+      "html": "<div class=\"ds-deck\"><section class=\"ds-lane\"><header class=\"ds-lane-head\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M13 3L5 13h6l-1 8 8-10h-6z\"/></svg><h3>Working</h3><span class=\"ds-count\">1</span></header><div class=\"ds-list\"><article class=\"ds-bcard ds-live\"><div class=\"ds-top\"><span class=\"ds-repo\">acme/api</span><span class=\"ds-num\">#142</span></div><a class=\"ds-title\" href=\"#\">Rate-limit the webhook endpoint per installation</a><div class=\"ds-meta\"><span class=\"ds-branch\">claude/142-webhook-rate-limit</span></div><div class=\"ds-status\"><span class=\"ds-pulse\"></span>implement<span class=\"ds-elapsed\">24m 54s</span></div></article></div></section></div>",
+      "css": "@property --flow{syntax:\"<angle>\";inherits:false;initial-value:0deg}.ds-deck{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--focus:#13bfe8;background:#0b1726;padding:16px;font:14px/1.5 var(--font);color:#e8eef6;max-width:320px}.ds-lane{border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--navy-line);padding:6px}.ds-lane-head{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 10px;border-radius:8px;background:rgba(19,191,232,.14);color:#4fd0f0}.ds-lane-head h3{flex:1;margin:0;font-size:13px;font-weight:700}.ds-count{font-size:12px;font-weight:800;min-width:24px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--id-cyan);color:var(--id-navy);font-variant-numeric:tabular-nums}.ds-list{display:flex;flex-direction:column;gap:8px;padding-top:8px}.ds-bcard{position:relative;display:flex;flex-direction:column;gap:6px;padding:11px 12px 12px;border-radius:10px;background:var(--id-navy-2);border:1px solid var(--navy-line-strong);box-shadow:0 2px 6px rgba(0,0,0,.22);transition:border-color 150ms var(--ease-out),background-color 150ms var(--ease-out)}.ds-bcard:hover{background-color:#182d45}.ds-live{border-color:transparent;background:linear-gradient(#14263b,#14263b) padding-box,conic-gradient(from var(--flow),#13bfe8,#2678ff 30%,#6a2bff 50%,rgba(19,191,232,.25) 70%,#13bfe8) border-box;animation:ds-flow 3.2s linear infinite;box-shadow:0 2px 6px rgba(0,0,0,.22),0 6px 18px rgba(19,191,232,.14)}.ds-live::after{content:\"\";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff,#2678ff,#13bfe8);background-size:200% 100%;animation:ds-current 1.8s linear infinite}.ds-top{display:flex;gap:6px;font-size:12px}.ds-repo{color:var(--navy-muted)}.ds-num{font-family:var(--mono);font-weight:600;color:#c9d6e6}.ds-title{color:#fff;font-weight:650;line-height:1.35;text-decoration:none}.ds-title:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.4)}.ds-title:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-title:active{color:#fff}.ds-meta{font-size:12px;color:var(--navy-muted)}.ds-branch{font-family:var(--mono);font-size:11px}.ds-status{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#4fd0f0}.ds-pulse{width:8px;height:8px;border-radius:50%;background:var(--id-cyan)}.ds-elapsed{margin-left:auto;color:#e8eef6;font-variant-numeric:tabular-nums}@keyframes ds-flow{to{--flow:360deg}}@keyframes ds-current{to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.ds-live,.ds-live::after{animation:none}}"
+    },
+    {
+      "name": "Live Deck Vitals",
+      "kind": "custom",
+      "refersTo": "vital",
+      "description": "The deck's one-line vitals strip: 32px tabular numbers between navy hairlines.",
+      "html": "<div class=\"ds-vitals\"><div class=\"ds-vital ds-v-live\"><span class=\"ds-vl\">Sessions</span><span class=\"ds-vv\">1/3</span><span class=\"ds-vs\">Claude runs live</span></div><div class=\"ds-vital ds-v-alarm\"><span class=\"ds-vl\">Held</span><span class=\"ds-vv\">3</span><span class=\"ds-vs\">1 blocked</span></div><div class=\"ds-vital\"><span class=\"ds-vl\">Spend 24h</span><span class=\"ds-vv\">$19.88</span><span class=\"ds-vs\">29 runs</span></div></div>",
+      "css": ".ds-vitals{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0b1726;padding:0 24px;border-top:1px solid var(--navy-line);border-bottom:1px solid var(--navy-line);font:14px/1.5 var(--font)}.ds-vital{display:flex;flex-direction:column;padding:14px 18px 14px 0}.ds-vital+.ds-vital{padding-left:18px;border-left:1px solid var(--navy-line)}.ds-vl{font-size:12px;font-weight:600;color:var(--navy-muted)}.ds-vv{font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#fff}.ds-vs{font-size:12px;color:var(--navy-muted)}.ds-v-live .ds-vs{color:#4fd0f0}.ds-v-alarm .ds-vs{color:#ff8a70}.ds-vital:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-vital:hover{color:inherit}.ds-vital:active{color:inherit}"
+    },
+    {
+      "name": "Command Palette Item",
+      "kind": "custom",
+      "refersTo": "palette-item",
+      "description": "⌘K results; the selected row carries the live gradient as its border over an opaque fill.",
+      "html": "<ul class=\"ds-pal\"><li class=\"ds-pal-group\">Go to</li><li class=\"ds-pal-item ds-on\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 4h7v7H4z\"/><path d=\"M13 4h7v4h-7z\"/><path d=\"M13 10h7v10h-7z\"/><path d=\"M4 13h7v7H4z\"/></svg><span class=\"ds-pal-label\">Overview</span><span class=\"ds-pal-hint\">Page</span></li><li class=\"ds-pal-item\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12h4l2.5-6 5 12 2.5-6h4\"/></svg><span class=\"ds-pal-label\">Activity</span><span class=\"ds-pal-hint\">Page</span></li></ul>",
+      "css": ".ds-pal{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;list-style:none;margin:0;padding:6px;width:420px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;box-shadow:0 8px 24px rgba(11,23,38,.18);font:14px/1.5 var(--font)}.ds-pal-group{font-size:11px;font-weight:700;color:var(--muted);padding:10px 10px 4px}.ds-pal-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;border:1px solid transparent}.ds-pal-item svg{color:var(--muted)}.ds-pal-item:hover{background:var(--surface-2)}.ds-pal-item:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-pal-item:active{background:var(--surface-2)}.ds-on{background:linear-gradient(90deg,rgba(19,191,232,.14),rgba(38,120,255,.1),rgba(106,43,255,.1)) padding-box,linear-gradient(#fff,#fff) padding-box,var(--live) border-box}.ds-on svg{color:var(--accent-text)}.ds-pal-label{flex:1}.ds-pal-hint{color:var(--muted);font-size:12px}"
     },
     {
       "name": "Warning Banner",
@@ -666,19 +834,20 @@
       "refersTo": "card",
       "description": "Pause and limit notices at the top of the Overview, with an inline action.",
       "html": "<div class=\"ds-banner\" role=\"status\"><span class=\"ds-grow\">Paused: Claude usage limit reached. Retrying in 18 min.</span><button class=\"ds-banner-btn\">Clear pause</button></div>",
-      "css": ".ds-banner{--id-navy:#0b1726;--id-blue:#2678ff;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--id-cyan:#13bfe8;--id-green:#45a52f;--id-orange:#ff5a36;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--text:#0b1726;--muted:#5b6a80;--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font:14px/1.5 var(--font);color:var(--text);border-radius:10px;padding:10px 14px;border:1px solid rgba(255,90,54,.45);background:rgba(255,90,54,.1)}.ds-grow{flex:1}.ds-banner-btn{font:600 14px/1.5 var(--font);border:1px solid var(--id-orange);color:#b8330f;background:var(--surface);border-radius:8px;padding:6px 12px;cursor:pointer}.ds-banner-btn:hover{background:rgba(255,90,54,.08)}.ds-banner-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px;}.ds-banner-btn:active{background:rgba(255,90,54,.14)}"
+      "css": ".ds-banner{--id-navy:#0b1726;--id-navy-2:#14263b;--id-blue:#2678ff;--id-cyan:#13bfe8;--id-purple:#6a2bff;--id-green:#45a52f;--id-orange:#ff5a36;--accent-strong:#1d63d6;--accent-text:#1d63d6;--focus:#08708a;--surface:#fff;--surface-2:#eef3f9;--border:#d9e1ec;--border-strong:#c3cfdf;--text:#0b1726;--muted:#5b6a80;--navy-muted:#8ea0b7;--navy-line:rgba(255,255,255,.09);--navy-line-strong:rgba(255,255,255,.16);--live:linear-gradient(90deg,#13bfe8,#2678ff,#6a2bff);--ease-out:cubic-bezier(.16,1,.3,1);--font:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;--mono:\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font:14px/1.5 var(--font);color:var(--text);border-radius:10px;padding:10px 14px;border:1px solid rgba(255,90,54,.45);background:rgba(255,90,54,.1)}.ds-grow{flex:1}.ds-banner-btn{font:600 14px/1.5 var(--font);border:1px solid var(--id-orange);color:#b8330f;background:var(--surface);border-radius:8px;padding:6px 12px;cursor:pointer}.ds-banner-btn:hover{background:rgba(255,90,54,.08)}.ds-banner-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}.ds-banner-btn:active{background:rgba(255,90,54,.14)}"
     }
   ],
   "narrative": {
     "northStar": "The Control Room",
-    "overview": "The dashboard is a calm operations console for a bot that works unattended. A\ndark navy rail is the fixed anchor on the left. Everything to its right is\nquiet: pale paper in light mode, deep navy in dark, plain cards, small muted\nlabels. Colour appears only when something has a state to report, so a glance\nat the page answers whether the bot is healthy, busy, waiting on review, or in\ntrouble, and the operator can leave.\n\nThe brand's energy (the cyan → blue → purple motion gradient from the mark) is\nheld back for the few places that mean _something is moving_: the active nav\nitem and the bars that measure spend. Machine identifiers such as config keys,\nbranches, logs and code are set in monospace so they read as data, not prose.\nThe logged-out landing page is the one moment of atmosphere: navy in both\nthemes, with a soft blue glow behind the logo.",
+    "overview": "The dashboard is a live dispatch floor for a bot that works unattended. A navy\nframe holds it: the rail on the left and, on the Overview, a full-width navy\ndeck across the top, so the two read as one L-shaped console in both themes.\nInside the deck a one-line vitals strip and a four-lane board show work moving\nUp next → Working → In review, with Blocked beside them. Everything below the\ndeck is quiet: pale paper in light mode, deep navy in dark, plain cards, small\nmuted labels. Colour appears only when something has a state to report, so a\nglance answers whether the bot is healthy, busy, waiting on review, or in\ntrouble, and the operator can leave.\n\nThe brand's energy (the cyan → blue → purple gradient from the mark) now means\n_live_: it runs around a card that Claude is working on right now, along the\nrunning segment of an outcome bar, around the active nav item and the palette\nselection, and across the deck when a poll lands. Lanes commit to their state\nhue. Machine identifiers such as config keys, branches, logs and code are set\nin monospace so they read as data, not prose. The logged-out landing page is\nthe one moment of atmosphere: navy in both themes, with a soft blue glow behind\nthe logo.",
     "keyCharacteristics": [
-      "A navy rail that never changes with the theme.",
+      "A navy frame (rail, Overview deck, log panel) that never changes with the theme.",
       "Quiet surfaces; colour is reserved for state.",
-      "The brand gradient means motion and appears nowhere else.",
+      "The brand gradient means live work and appears nowhere else.",
+      "Lanes wear their state hue on the header and count chip.",
       "Monospace for anything a machine wrote or reads.",
       "Light and dark themes follow `prefers-color-scheme`, with no toggle.",
-      "Self-contained: no webfonts, CDNs or external assets under the strict CSP."
+      "Self-contained: Inter and JetBrains Mono are self-hosted; no CDNs or external assets under the strict CSP."
     ],
     "rules": [
       {
@@ -687,8 +856,13 @@
         "section": "colors"
       },
       {
-        "name": "The Gradient Means Motion Rule",
-        "body": "The cyan → blue → purple gradient appears only on the active nav item and on bar fills. It is never a background, a button or decoration.",
+        "name": "The Gradient Means Live Rule",
+        "body": "The cyan → blue → purple gradient marks running work only: live board cards (an animated conic border plus a flowing strip along the card foot), live project cards, the running segment of an outcome bar, the active nav item and the palette selection (as a border, with an opaque fill behind the text), and the poll sweep. Historical charts and meters use a solid Dispatch Blue fill. Never on buttons, headings or text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Committed Lanes Rule",
+        "body": "Each board lane commits to its state hue on the header and count chip: neutral for Up next, cyan for Working, purple for In review, orange for Blocked. Header text uses the navy-frame text cut; the chip is the solid brand hue. An empty Blocked lane drops back to neutral.",
         "section": "colors"
       },
       {
@@ -703,26 +877,41 @@
       },
       {
         "name": "The Two Heights Rule",
-        "body": "There are only resting surfaces (cards) and floating ones (save bar, toast, dialog). Nothing in between, and nothing lifts on hover.",
+        "body": "There are only resting surfaces (cards, board cards) and floating ones (save bar, toast, palette, dialog). Nothing in between, and nothing lifts on hover.",
         "section": "elevation"
+      },
+      {
+        "name": "The Queue, Don't Interrupt Rule",
+        "body": "Transitions queue behind one still in flight instead of cutting it off, and each one reads the latest state when it runs.",
+        "section": "motion"
+      },
+      {
+        "name": "The Stable DOM Rule",
+        "body": "An element whose content has not changed is never re-inserted, so ambient loops never restart on a refresh.",
+        "section": "motion"
       }
     ],
     "dos": [
-      "**Do** take colour from the brand tokens (`var(--id-*)`) through the theme",
-      "**Do** keep the rail, the log panel and the landing page navy in both themes.",
-      "**Do** put state on a pill or a dot using the four state hues, at 14–16%",
-      "**Do** set config keys, branches, logs and code in the mono stack.",
+      "**Do** take colour from the brand tokens (`var(--id-*)`) through the theme aliases (`--bg`, `--surface`, `--accent`, `--ok`, `--warn`) so both themes follow automatically.",
+      "**Do** keep the rail, the Overview deck, the log panel and the landing page navy in both themes.",
+      "**Do** put new components on the deck through its remapped aliases (`--text`, `--muted`, `--*-text` become the `--navy-*` cuts) rather than hard-coding navy colours.",
+      "**Do** put state on a pill or a dot using the four state hues, at 14–16% tint behind the state colour as text.",
+      "**Do** tint lane headers and count chips in their state hue, and keep Up next neutral.",
+      "**Do** set config keys, branches, issue numbers, logs and code in the mono stack.",
       "**Do** give every interactive element the 2px `--focus` outline.",
-      "**Do** colour text through the `*-text` aliases (`--accent-text`,",
-      "**Do** check every new screen at the 820px breakpoint and on a phone."
+      "**Do** colour text through the `*-text` aliases (`--accent-text`, `--ok-text`, `--warn-text`, `--info-text`, `--review-text`), never the raw brand hue.",
+      "**Do** run DOM changes that move cards through `withTransition`, and give every motion a reduced-motion end state.",
+      "**Do** check every new screen at the 1180px and 820px breakpoints and on a phone."
     ],
     "donts": [
-      "**Don't** load webfonts, icon fonts or anything from a CDN. The CSP forbids",
-      "**Don't** use the motion gradient on buttons, backgrounds or headings.",
-      "**Don't** add a new hue for a new state. Map it onto cyan, purple, green or",
+      "**Don't** load fonts, icon fonts or anything else from a CDN; the CSP allows only this origin. Self-host under `assets/brand/fonts/` instead.",
+      "**Don't** use the live gradient on anything that is not running now: historical charts, meters, buttons, backgrounds, headings or text.",
+      "**Don't** add a new hue for a new state. Map it onto cyan, purple, green or orange.",
       "**Don't** use orange for emphasis or decoration.",
-      "**Don't** lift elements on hover or add shadow heights beyond resting and",
-      "**Don't** hand-edit files under `assets/brand/` outside `src/`. Rebuild with"
+      "**Don't** lift elements on hover or add shadow heights beyond resting and floating.",
+      "**Don't** add a second long motion beside the board glide, or let a transition interrupt one in flight.",
+      "**Don't** re-render unchanged DOM; it restarts the ambient loops.",
+      "**Don't** hand-edit the generated files under `assets/brand/` (everything outside `src/` and `fonts/`). Rebuild with `assets/brand/build.py`."
     ]
   }
 }

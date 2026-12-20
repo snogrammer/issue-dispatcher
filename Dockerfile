@@ -104,6 +104,7 @@ COPY web ./web
 COPY assets/brand/web ./assets/brand/web
 COPY assets/brand/svg ./assets/brand/svg
 COPY assets/brand/favicon ./assets/brand/favicon
+COPY assets/brand/fonts ./assets/brand/fonts
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/dispatcher-entrypoint
 
 ENV NODE_ENV=production \
