@@ -11,14 +11,27 @@
   --surface-2: #eef3f9;
   --border: #d9e1ec;
   --text: var(--id-navy);
-  --muted: var(--id-muted);
+  /* Brand hues stay as fills, borders and bars; the *-text cuts are the
+     darker (light theme) or lighter (dark theme) versions that reach WCAG AA
+     4.5:1 as text on cards and on their own pill tints. */
+  --muted: #5b6a80;
   --accent: var(--id-blue);
   --accent-2: var(--id-cyan);
+  --accent-text: #1d63d6;
+  --accent-strong: #1d63d6;
+  --accent-strong-hover: #1a56bb;
   --ok: var(--id-green);
+  --ok-text: #2b721c;
   --warn: var(--id-orange);
+  --warn-text: #b8330f;
   --info: var(--id-blue);
+  --info-text: #08708a;
+  --review-text: #5b2ad6;
+  --focus: #08708a;
   --sidebar: var(--id-navy);
   --sidebar-text: #c9d6e6;
+  --sidebar-muted: #8ea0b7;
+  --shadow-card: 0 1px 2px rgba(11, 23, 38, 0.06), 0 4px 12px rgba(11, 23, 38, 0.05);
   --radius: 10px;
   --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -32,7 +45,14 @@
     --border: #253d5a;
     --text: #e8eef6;
     --muted: #8ea0b7;
+    --accent-text: #5c9bff;
+    --ok-text: #6fcf56;
+    --warn-text: #ff8a70;
+    --info-text: #4fd0f0;
+    --review-text: #b294ff;
+    --focus: var(--id-cyan);
     --sidebar: #08111d;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.2);
   }
 }
 
@@ -50,14 +70,20 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 var(--font);
+  accent-color: var(--accent);
+}
+
+::selection {
+  background: rgba(38, 120, 255, 0.28);
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 a:hover {
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 code,
@@ -75,6 +101,11 @@ h2 {
   font-size: 16px;
   font-weight: 700;
   margin: 0 0 12px;
+}
+h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 16px 0 8px;
 }
 
 /* --- Layout ---------------------------------------------------------------- */
@@ -144,6 +175,9 @@ h2 {
 .session a {
   color: var(--sidebar-text);
 }
+.sidebar .muted {
+  color: var(--sidebar-muted);
+}
 
 .health {
   display: flex;
@@ -180,7 +214,7 @@ h2 {
   flex-wrap: wrap;
   margin-bottom: 20px;
 }
-.page-head .spacer {
+.spacer {
   flex: 1;
 }
 
@@ -189,7 +223,7 @@ h2 {
   gap: 16px;
 }
 .tiles {
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   margin-bottom: 16px;
 }
 .two {
@@ -202,6 +236,14 @@ h2 {
   border-radius: var(--radius);
   padding: 16px 18px;
   min-width: 0;
+  box-shadow: var(--shadow-card);
+}
+/* A card's heading row (title, then a link pushed right). */
+.card > .row:first-child {
+  margin-bottom: 12px;
+}
+.card > .row:first-child h2 {
+  margin: 0;
 }
 .card + .card,
 .grid + .card,
@@ -210,6 +252,10 @@ h2 {
 }
 .grid > .card {
   margin-top: 0;
+}
+/* The config form ends in its save bar; keep the card after it apart. */
+form + .card {
+  margin-top: 16px;
 }
 
 .tile .label {
@@ -242,7 +288,7 @@ h2 {
   color: var(--muted);
 }
 .error {
-  color: var(--warn);
+  color: var(--warn-text);
   white-space: pre-wrap;
 }
 .empty {
@@ -263,7 +309,8 @@ h2 {
   border: 1px solid;
 }
 .banner .grow {
-  flex: 1;
+  /* Wraps under the heading on narrow screens instead of squeezing beside it. */
+  flex: 1 1 18rem;
 }
 .banner.warn {
   background: rgba(255, 90, 54, 0.1);
@@ -288,7 +335,7 @@ h2 {
 .pill.success,
 .pill.done {
   background: rgba(69, 165, 47, 0.16);
-  color: var(--ok);
+  color: var(--ok-text);
 }
 .pill.bad,
 .pill.error,
@@ -298,19 +345,19 @@ h2 {
 .pill.warn,
 .pill.fatal {
   background: rgba(255, 90, 54, 0.14);
-  color: var(--warn);
+  color: var(--warn-text);
 }
 .pill.rate_limited,
 .pill.aborted,
 .pill.in-review {
   background: rgba(106, 43, 255, 0.14);
-  color: #8f63ff;
+  color: var(--review-text);
 }
 .pill.working,
 .pill.running,
 .pill.info {
   background: rgba(19, 191, 232, 0.16);
-  color: #0f9fc2;
+  color: var(--info-text);
 }
 .pill.debug,
 .pill.trace {
@@ -328,11 +375,11 @@ h2 {
 }
 .source.dashboard {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .source.env {
   border-color: var(--accent-2);
-  color: #0f9fc2;
+  color: var(--info-text);
 }
 
 /* --- Tables ---------------------------------------------------------------- */
@@ -370,7 +417,7 @@ td.wrap {
   min-width: 16ch;
 }
 tr.detail td {
-  color: var(--warn);
+  color: var(--warn-text);
   font-family: var(--mono);
   font-size: 12px;
   white-space: pre-wrap;
@@ -403,13 +450,24 @@ button:disabled {
   cursor: not-allowed;
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
   color: #ffffff;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-strong-hover);
+  border-color: var(--accent-strong-hover);
 }
 button.danger {
   border-color: var(--warn);
-  color: var(--warn);
+  color: var(--warn-text);
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--warn);
+  background: rgba(255, 90, 54, 0.08);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 button.ghost {
   background: transparent;
@@ -434,7 +492,7 @@ select:focus,
 textarea:focus,
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--accent-2);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 textarea {
@@ -492,7 +550,7 @@ input[type="checkbox"] {
 }
 .field.changed .key::after {
   content: " •";
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .savebar {
@@ -572,6 +630,7 @@ input[type="checkbox"] {
   color: #d5e1ef;
   border-radius: var(--radius);
   padding: 10px 0;
+  scrollbar-color: #253d5a transparent;
 }
 .log-line {
   display: grid;
@@ -644,7 +703,8 @@ input[type="checkbox"] {
   z-index: 10;
 }
 .toast.bad {
-  background: var(--id-orange);
+  /* Darker than the brand orange so white text clears 4.5:1. */
+  background: #b8330f;
 }
 
 .visually-hidden {
@@ -715,6 +775,11 @@ body.landing {
 }
 .landing-foot a:hover {
   color: #ffffff;
+}
+/* Navy surfaces in both themes: the bright cyan ring reads there. */
+.landing,
+.sidebar {
+  --focus: var(--id-cyan);
 }
 
 /* --- Small screens --------------------------------------------------------- */
