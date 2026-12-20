@@ -12,16 +12,25 @@ proxy sends `X-Forwarded-Proto: https`.
 
 ## Pages
 
-| Page             | What it shows                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | Health and last poll, sessions in use, pause banners (usage limit, near-limit, manual pause, CI backed up), runs in progress, held work, the queue of assigned tickets still waiting, cost tiles, recent runs, repos |
-| **Work**         | Each issue the bot holds: state, branch, PR stack, fix rounds. Click an issue for its run timeline, with model, effort, outcome, cost, tokens and errors                                                             |
-| **Runs & costs** | Daily cost chart, cost by repo and by model for 7/30/90 days, and the full run history filtered by repo, phase, outcome or model                                                                                     |
-| **Config**       | Every runtime setting with its current value and where it comes from (default, file, env, dashboard), editable. Read-only settings are listed below                                                                  |
-| **Logs**         | The last 1,000 log lines, then live as they're written. Filter by level or text, pause, clear                                                                                                                        |
+| Page             | What it shows                                                                                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**     | The live deck: health and last poll, pause banners, sessions, held and waiting counts, 24h and 7d spend, and the pipeline board (Up next → Working → In review → Blocked). Below it, recent activity and every project at a glance. **List** shows the same as tables |
+| **Projects**     | A card per watched repo: what it holds now, what's waiting, spend, success rate, issues done and the run-outcome split over 7, 30 or 90 days. Repos it isn't watching are listed with why. Click one for its own board, daily spend, models, activity and runs        |
+| **Activity**     | What happened, newest first and grouped by day: runs starting and finishing (with cost and error), and issues finished or dropped. Filter by project or kind                                                                                                          |
+| **Runs & costs** | Daily spend chart, spend by project and by model for 7/30/90 days, and the full run history filtered by project, phase, outcome or model                                                                                                                              |
+| **Config**       | Every runtime setting with its current value and where it comes from (default, file, env, dashboard), editable. Read-only settings are listed below                                                                                                                   |
+| **Logs**         | The last 1,000 log lines, then live as they're written. Filter by level or text, pause, clear                                                                                                                                                                         |
 
-Overview and Work refresh every 5 seconds. Issue, PR and repo names link to
-Gitea.
+Click an issue anywhere for its record (state, branch, PR stack, fix rounds) and a timeline of its runs with model, effort, outcome, cost, tokens and errors.
+
+Overview, Projects and the issue page refresh every 5 seconds. On the board, a card that changes state glides to its new lane, a card with a Claude run in progress carries a moving border and a running timer, and an issue that finishes shows **Done** before it leaves. With reduced motion turned on in the OS, everything updates in place without animation.
+
+### Keyboard
+
+| Keys                                 | Does                                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `⌘K` / `Ctrl K`, `/`, `?`            | Open the command palette: jump to a page, project, held issue, queued ticket or run, or poll now, pause or resume pickups |
+| `g` then `o` `p` `a` `r` `c` `l` `w` | Go to Overview, Projects, Activity, Runs, Config, Logs, Work list                                                         |
 
 ## Logging in
 
@@ -122,13 +131,15 @@ dashboard again replaces them.
 The dashboard uses a small JSON API, which is also usable from scripts with a
 bearer token. Only the session, login and logout endpoints answer without one:
 
-| Endpoint                                                                      | Notes                                                                                      |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `GET /api/session`                                                            | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version |
-| `POST /api/login` `{"token": …}`, `POST /api/logout`                          | Public. Session cookie                                                                     |
-| `GET /api/runs?repo&phase&exit&model&limit&before`                            | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`   |
-| `GET /api/costs?days=30`                                                      | Totals per day, repo and model                                                             |
-| `GET /api/work/<owner>/<repo>/<issue>`                                        | One issue's work record and runs                                                           |
-| `GET /api/config`, `PUT /api/config` `{"overrides": {…}}`                     | Config view; replace the override document                                                 |
-| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}` | Control actions                                                                            |
-| `GET /api/logs?limit`, `GET /api/logs/stream`                                 | Recent lines; live lines as server-sent events                                             |
+| Endpoint                                                                      | Notes                                                                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /api/session`                                                            | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version  |
+| `POST /api/login` `{"token": …}`, `POST /api/logout`                          | Public. Session cookie                                                                      |
+| `GET /api/runs?repo&phase&exit&model&limit&before`                            | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`    |
+| `GET /api/costs?days=30&repo`                                                 | Totals per day, repo and model; `repo` narrows to one project                               |
+| `GET /api/projects?days=7`                                                    | Per repo: runs by outcome, spend, tokens, last run, issues done and dropped                 |
+| `GET /api/activity?limit&repo&before`                                         | Runs started and finished, issues done and dropped, newest first. Page with `before=<next>` |
+| `GET /api/work/<owner>/<repo>/<issue>`                                        | One issue's work record and runs                                                            |
+| `GET /api/config`, `PUT /api/config` `{"overrides": {…}}`                     | Config view; replace the override document                                                  |
+| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}` | Control actions                                                                             |
+| `GET /api/logs?limit`, `GET /api/logs/stream`                                 | Recent lines; live lines as server-sent events                                              |

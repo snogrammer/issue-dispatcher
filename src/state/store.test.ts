@@ -397,3 +397,87 @@ describe("run log", () => {
     }).toThrow("no run with id 99");
   });
 });
+
+describe("dashboard projects and activity", () => {
+  function seeded() {
+    const { now, advance } = clock("2026-03-01T10:00:00.000Z");
+    const store = StateStore.inMemory({ now });
+    store.claim("org/a", 1);
+    const a = store.startRun({ repo: "org/a", issue: 1, phase: "implement", model: "opus" });
+    advance(60_000); // 10:01
+    store.finishRun(a, { exit: "success", costUsd: 2, inputTokens: 10, outputTokens: 5 });
+    advance(60_000); // 10:02
+    const b = store.startRun({ repo: "org/a", issue: 1, phase: "fix-ci" });
+    advance(60_000); // 10:03
+    store.finishRun(b, { exit: "error", costUsd: 0.5, error: "boom" });
+    advance(60_000); // 10:04
+    store.release("org/a", "done");
+    advance(60_000); // 10:05
+    store.startRun({ repo: "org/b", issue: 7, phase: "implement" });
+    return store;
+  }
+
+  it("sums outcomes, spend and released work per repo", () => {
+    const store = seeded();
+    expect(store.repoStats(new Date("2026-03-01T00:00:00Z"))).toEqual([
+      {
+        repo: "org/a",
+        runs: 2,
+        costUsd: 2.5,
+        inputTokens: 10,
+        outputTokens: 5,
+        exits: { success: 1, error: 1, timeout: 0, rate_limited: 0, aborted: 0 },
+        running: 0,
+        lastRunAt: "2026-03-01T10:02:00.000Z",
+        done: 1,
+        abandoned: 0,
+      },
+      {
+        repo: "org/b",
+        runs: 1,
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        exits: { success: 0, error: 0, timeout: 0, rate_limited: 0, aborted: 0 },
+        running: 1,
+        lastRunAt: "2026-03-01T10:05:00.000Z",
+        done: 0,
+        abandoned: 0,
+      },
+    ]);
+    expect(store.repoStats(new Date("2026-03-02T00:00:00Z"))).toEqual([]);
+  });
+
+  it("filters the cost queries by repo", () => {
+    const store = seeded();
+    const since = new Date("2026-03-01T00:00:00Z");
+    expect(store.costByDay(since, "org/b")).toEqual([
+      { day: "2026-03-01", runs: 1, costUsd: 0, inputTokens: 0, outputTokens: 0 },
+    ]);
+    expect(store.costByModel(since, "org/a").map((m) => m.model)).toEqual(["opus", null]);
+  });
+
+  it("lists what happened, newest first, and pages with before", () => {
+    const store = seeded();
+    const kinds = (events: { kind: string; at: string }[]) =>
+      events.map((e) => `${e.at.slice(11, 16)} ${e.kind}`);
+    expect(kinds(store.activity())).toEqual([
+      "10:05 run.started",
+      "10:04 work.done",
+      "10:03 run.finished",
+      "10:02 run.started",
+      "10:01 run.finished",
+      "10:00 run.started",
+    ]);
+    const first = store.activity({ limit: 2 });
+    expect(kinds(first)).toEqual(["10:05 run.started", "10:04 work.done"]);
+    expect(kinds(store.activity({ limit: 3, before: first.at(-1)?.at }))).toEqual([
+      "10:03 run.finished",
+      "10:02 run.started",
+      "10:01 run.finished",
+    ]);
+    expect(kinds(store.activity({ repo: "org/b" }))).toEqual(["10:05 run.started"]);
+    const finished = store.activity().find((e) => e.kind === "run.finished");
+    expect(finished).toMatchObject({ repo: "org/a", issue: 1, exit: "error", error: "boom" });
+  });
+});

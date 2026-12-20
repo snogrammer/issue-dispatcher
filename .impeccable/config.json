@@ -1,3 +1,16 @@
 {
-  "buildPath": "comp"
+  "buildPath": "comp",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": ["web/index.html"],
+        "createdAt": "2026-12-20T17:30:06.155Z",
+        "reason": "The .pulse dot renders only on board cards and project rows with a Claude run in progress, beside a ticking elapsed timer; it reports genuinely live state and stops under reduced motion."
+      }
+    ]
+  }
 }

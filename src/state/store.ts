@@ -125,6 +125,52 @@ export interface ModelCost extends CostTotals {
   model: string | null;
 }
 
+/** One repo's run outcomes and finished work since a date (the dashboard's Projects page). */
+export interface RepoStats extends CostTotals {
+  repo: string;
+  /** Finished runs per exit; unfinished runs are counted in `running`. */
+  exits: Record<RunExit, number>;
+  running: number;
+  lastRunAt: string | null;
+  /** Issues released as done or abandoned since the date. */
+  done: number;
+  abandoned: number;
+}
+
+/** Something that happened, for the dashboard's activity feed. */
+export type ActivityEvent =
+  | {
+      kind: "run.started";
+      at: string;
+      repo: string;
+      issue: number;
+      runId: number;
+      phase: Phase;
+      model: string | null;
+    }
+  | {
+      kind: "run.finished";
+      at: string;
+      repo: string;
+      issue: number;
+      runId: number;
+      phase: Phase;
+      model: string | null;
+      exit: RunExit | null;
+      costUsd: number | null;
+      error: string | null;
+    }
+  | { kind: "work.done" | "work.abandoned"; at: string; repo: string; issue: number };
+
+export interface ActivityFilter {
+  repo?: string | undefined;
+  /** Only events strictly before this ISO time (paging). */
+  before?: string | undefined;
+  limit?: number | undefined;
+}
+
+const RUN_EXITS: readonly RunExit[] = ["success", "error", "timeout", "rate_limited", "aborted"];
+
 export type BugsinkLinkState = "open" | "resolved" | "frozen";
 
 /** A Bugsink issue and the Gitea issue filed for it (see bugsink/intake.ts). */
@@ -527,26 +573,150 @@ export class StateStore {
     return rows.map(toRun);
   }
 
-  /** Totals per UTC day for runs started at or after `since`, oldest first. */
-  costByDay(since: Date): DailyCost[] {
+  /** Totals per UTC day for runs started at or after `since` (in one repo if given), oldest first. */
+  costByDay(since: Date, repo?: string): DailyCost[] {
     const rows = this.db
       .prepare(
         `SELECT substr(started_at, 1, 10) AS day, ${TOTALS}
-         FROM runs WHERE started_at >= ? GROUP BY day ORDER BY day`,
+         FROM runs WHERE started_at >= ? AND (? IS NULL OR repo = ?) GROUP BY day ORDER BY day`,
       )
-      .all(since.toISOString()) as (TotalsRow & { day: string })[];
+      .all(since.toISOString(), repo ?? null, repo ?? null) as (TotalsRow & { day: string })[];
     return rows.map((row) => ({ day: row.day, ...toTotals(row) }));
   }
 
-  /** Totals per model for runs started at or after `since` (all time if omitted), costliest first. */
-  costByModel(since?: Date): ModelCost[] {
+  /**
+   * Totals per model for runs started at or after `since` (all time if omitted; in one repo if
+   * given), costliest first.
+   */
+  costByModel(since?: Date, repo?: string): ModelCost[] {
     const rows = this.db
       .prepare(
         `SELECT model, ${TOTALS}
-         FROM runs WHERE started_at >= ? GROUP BY model ORDER BY cost_usd DESC`,
+         FROM runs WHERE started_at >= ? AND (? IS NULL OR repo = ?)
+         GROUP BY model ORDER BY cost_usd DESC`,
       )
-      .all(since?.toISOString() ?? "") as (TotalsRow & { model: string | null })[];
+      .all(since?.toISOString() ?? "", repo ?? null, repo ?? null) as (TotalsRow & {
+      model: string | null;
+    })[];
     return rows.map((row) => ({ model: row.model, ...toTotals(row) }));
+  }
+
+  /**
+   * Per-repo run outcomes, spend and released work since `since`, by repo name. Repos with
+   * neither runs nor released work in the period are left out.
+   */
+  repoStats(since: Date): RepoStats[] {
+    const from = since.toISOString();
+    const runRows = this.db
+      .prepare(
+        `SELECT repo, exit, ${TOTALS}, MAX(started_at) AS last_run_at
+         FROM runs WHERE started_at >= ? GROUP BY repo, exit`,
+      )
+      .all(from) as (TotalsRow & {
+      repo: string;
+      exit: RunExit | null;
+      last_run_at: string;
+    })[];
+    const workRows = this.db
+      .prepare(
+        `SELECT repo, state, COUNT(*) AS n FROM issue_work
+         WHERE state IN ('done', 'abandoned') AND updated_at >= ? GROUP BY repo, state`,
+      )
+      .all(from) as { repo: string; state: "done" | "abandoned"; n: number }[];
+
+    const byRepo = new Map<string, RepoStats>();
+    const entry = (repo: string): RepoStats => {
+      let stats = byRepo.get(repo);
+      if (stats === undefined) {
+        stats = {
+          repo,
+          runs: 0,
+          costUsd: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          exits: Object.fromEntries(RUN_EXITS.map((exit) => [exit, 0])) as Record<RunExit, number>,
+          running: 0,
+          lastRunAt: null,
+          done: 0,
+          abandoned: 0,
+        };
+        byRepo.set(repo, stats);
+      }
+      return stats;
+    };
+    for (const row of runRows) {
+      const stats = entry(row.repo);
+      stats.runs += row.runs;
+      stats.costUsd += row.cost_usd;
+      stats.inputTokens += row.input_tokens;
+      stats.outputTokens += row.output_tokens;
+      if (row.exit === null) stats.running += row.runs;
+      else stats.exits[row.exit] += row.runs;
+      if (stats.lastRunAt === null || row.last_run_at > stats.lastRunAt)
+        stats.lastRunAt = row.last_run_at;
+    }
+    for (const row of workRows) entry(row.repo)[row.state] = row.n;
+    return [...byRepo.values()].sort((a, b) => a.repo.localeCompare(b.repo));
+  }
+
+  /**
+   * What happened, newest first: runs starting and finishing, and issues released as done or
+   * abandoned. Page with `before` = the `at` of the last event seen.
+   */
+  activity(filter: ActivityFilter = {}): ActivityEvent[] {
+    const limit = filter.limit ?? 50;
+    const before = filter.before ?? "9999";
+    const repo = filter.repo ?? null;
+    const runs = this.db
+      .prepare(
+        `SELECT * FROM runs WHERE (? IS NULL OR repo = ?)
+           AND (started_at < ? OR (ended_at IS NOT NULL AND ended_at < ?))
+         ORDER BY CASE WHEN ended_at IS NOT NULL AND ended_at < ? THEN ended_at
+           ELSE started_at END DESC LIMIT ?`,
+      )
+      .all(repo, repo, before, before, before, limit) as RunRow[];
+    const released = this.db
+      .prepare(
+        `SELECT repo, issue, state, updated_at FROM issue_work
+         WHERE state IN ('done', 'abandoned') AND (? IS NULL OR repo = ?) AND updated_at < ?
+         ORDER BY updated_at DESC LIMIT ?`,
+      )
+      .all(repo, repo, before, limit) as Pick<WorkRow, "repo" | "issue" | "state" | "updated_at">[];
+
+    const events: ActivityEvent[] = [];
+    for (const run of runs) {
+      const base = {
+        repo: run.repo,
+        issue: run.issue,
+        runId: run.id,
+        phase: run.phase,
+        model: run.model,
+      };
+      if (run.started_at < before)
+        events.push({ kind: "run.started", at: run.started_at, ...base });
+      if (run.ended_at !== null && run.ended_at < before) {
+        events.push({
+          kind: "run.finished",
+          at: run.ended_at,
+          ...base,
+          exit: run.exit,
+          costUsd: run.cost_usd,
+          error: run.error,
+        });
+      }
+    }
+    for (const row of released) {
+      events.push({
+        kind: row.state === "done" ? "work.done" : "work.abandoned",
+        at: row.updated_at,
+        repo: row.repo,
+        issue: row.issue,
+      });
+    }
+    // Each run is ranked by its newest event before the cursor, so the newest `limit` events
+    // are all among the rows fetched. Events sharing the cursor's exact millisecond on a page
+    // boundary can be skipped; timestamps are ms-precise, so that's accepted.
+    return events.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? 1 : -1)).slice(0, limit);
   }
 
   // --- Bugsink links --------------------------------------------------------
