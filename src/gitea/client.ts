@@ -1,4 +1,4 @@
-import { apiPath as p, GiteaHttp, type HttpOptions } from "./http.js";
+import { apiPath as p, GiteaHttp, isNotFound, type HttpOptions } from "./http.js";
 import type {
   CombinedStatus,
   Comment,
@@ -167,6 +167,21 @@ export class GiteaClient {
     return this.http.request("POST", p`/repos/${owner}/${name}/issues/${index}/comments`, {
       body: { body },
     });
+  }
+
+  /** Whether `path` exists on `branch` (the stale-stacktrace check, #91). */
+  async fileExists({ owner, name }: RepoRef, path: string, branch: string): Promise<boolean> {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    try {
+      await this.http.request(
+        "GET",
+        `${p`/repos/${owner}/${name}/contents/`}${encoded}?ref=${encodeURIComponent(branch)}`,
+      );
+      return true;
+    } catch (error) {
+      if (isNotFound(error)) return false;
+      throw error;
+    }
   }
 
   /** Replace a comment's body (the dispatcher's status comment, #90). */

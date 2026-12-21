@@ -57,6 +57,13 @@ class FakeBugsink implements BugsinkApi {
   latestStacktrace(): Promise<string | undefined> {
     return Promise.resolve(this.stacktrace);
   }
+
+  /** In-app frame files of the latest event; none by default (no stale check). */
+  frames: string[] = [];
+
+  latestInAppFiles(): Promise<string[] | undefined> {
+    return Promise.resolve(this.frames);
+  }
 }
 
 /** The engine with the real PR lifecycle, plus the desk sweeping every poll. */
@@ -331,5 +338,51 @@ describe("triage", () => {
     fixture.clock.now = new Date(fixture.clock.now.getTime() + 31 * 60_000);
     await fixture.send(alert("NEW", { id: OTHER_ID }));
     expect(fixture.gitea.filedIssues(A)).toHaveLength(2);
+  });
+});
+
+describe("stale stacktraces (#91)", () => {
+  it("closes an alert whose code is gone from the default branch, with no run", async () => {
+    const fixture = withDesk();
+    fixture.bugsink.frames = ["/app/src/legacy/widget.ts", "/app/src/legacy/render.ts"];
+
+    await fixture.send(alert("NEW"));
+
+    const [issue] = fixture.gitea.filedIssues(A);
+    expect(issue?.title).toBe("Bugsink (stale): Error: EACCES: permission denied, mkdir");
+    expect(issue?.state).toBe("closed");
+    expect(issue?.assignees ?? []).toEqual([]);
+    expect(issue?.body).toContain("none of the files in the stacktrace exist");
+    expect(issue?.body).toContain("- `/app/src/legacy/widget.ts`");
+    expect(fixture.gitea.labelNames(A, issue?.number ?? 0)).toEqual(["bugsink", "bugsink:stale"]);
+    expect(fixture.bugsink.calls).toContain(`resolve ${ISSUE_ID}`);
+    expect(fixture.store.getBugsinkLink(ISSUE_ID)?.state).toBe("resolved");
+    expect(fixture.store.triageCounts("2000-01-01")).toMatchObject({ stale: 1, filed: 0 });
+    // Suffixes of the deployment path were tried against the repo.
+    expect(fixture.gitea.calls).toContain(`fileExists ${A}:src/legacy/widget.ts`);
+
+    await cycle(fixture.engine);
+    expect(fixture.runner.requests).toHaveLength(0);
+  });
+
+  it("files for the bot when any frame's file still exists", async () => {
+    const fixture = withDesk();
+    fixture.bugsink.frames = ["/app/src/legacy/widget.ts", "/app/server.mjs"];
+    fixture.gitea.files.add(`${A}:server.mjs`);
+
+    await fixture.send(alert("NEW"));
+
+    const [issue] = fixture.gitea.filedIssues(A);
+    expect(issue?.title).toBe("Bugsink: Error: EACCES: permission denied, mkdir");
+    expect(issue?.state).toBe("open");
+    expect(issue?.assignees?.map((user) => user.login)).toEqual([BOT]);
+  });
+
+  it("files as usual when the check can't run", async () => {
+    const fixture = withDesk();
+    fixture.bugsink.frames = ["/app/gone.ts"];
+    fixture.bugsink.latestInAppFiles = () => Promise.reject(new Error("timeout"));
+    await fixture.send(alert("NEW"));
+    expect(fixture.gitea.filedIssues(A)[0]?.state).toBe("open");
   });
 });

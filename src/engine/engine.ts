@@ -1141,6 +1141,15 @@ export class Engine {
             : ` See #${String(question.number)}: reply there or close it and work continues.`;
         await this.actions().block(context, `${escalation.title}.${where}`);
       },
+      askOnce: async (context, escalation) => {
+        const question = await this.questions.escalate(context, escalation);
+        if (question === undefined) return false;
+        await this.actions().block(
+          context,
+          `${escalation.title}. See #${String(question.number)}: reply there or close it and work continues.`,
+        );
+        return true;
+      },
       finish: async (context, outcome) => {
         this.store.release(context.repo.fullName, outcome);
         await this.removeStateLabels(context.repo, context.issue.number, context.issue.labels);

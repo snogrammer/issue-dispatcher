@@ -57,6 +57,7 @@ just like a path that doesn't exist.
 | New issue, configuration or secret error                               | Files `Bugsink (config): <title>` labeled `bugsink` and `bugsink:config`, assigned to `HUMAN_REVIEWER`, not the bot                                                                   |
 | New issue, same root cause as one filed within the burst window        | Comments on that Gitea issue instead of opening another; both resolve together                                                                                                        |
 | New issue matching an ignore pattern                                   | Nothing (logged at debug and counted)                                                                                                                                                 |
+| New issue whose stack frames all point at deleted code                 | Files it **closed** as `Bugsink (stale): <title>`, labeled `bugsink:stale`, listing the missing files, and resolves it in Bugsink. No Claude run                                      |
 | (the bot's fix is done: merged, or deployed and verified)              | Resolves the Bugsink issue, retrying each poll until Bugsink answers                                                                                                                  |
 | Regressed, up to `BUGSINK_MAX_REGRESSIONS` times (default 1)           | Reopens the Gitea issue, assigns the bot again and comments the new stacktrace                                                                                                        |
 | Regressed again                                                        | **Freezes**: labels the issue `bugsink:frozen`, unassigns the bot, mutes the Bugsink issue and asks `HUMAN_REVIEWER`                                                                  |
@@ -100,7 +101,22 @@ expressions, matched against `<type>: <value>` (or the title):
   numbers, ids, hashes and quoted values blanked, so `GET /orders/123 timed
 out` and `GET /orders/456 timed out` match. It's added to the first issue as
   a comment and resolved with it.
-- Everything else is filed for the bot.
+- Everything else is filed for the bot, unless its stacktrace is **stale**
+  (below).
+
+## Stale stacktraces
+
+Before a Bugsink issue is filed for the bot, intake reads the latest event's
+in-app stack frames and checks that their files still exist on the repo's
+default branch. Frame paths are deployment paths (`/app/server.mjs`,
+`/usr/src/app/pkg/views.py`), so each is tried as shorter and shorter
+suffixes (`app/server.mjs`, then `server.mjs`). If **none** of the files
+exists, the error comes from code that has since been removed: the issue is
+filed already closed with the list of missing files, labeled
+`bugsink:stale`, and resolved in Bugsink, without a Claude run. If the error
+keeps coming after the current code is deployed, Bugsink reports a
+regression and the issue reopens for the bot. When the check can't run
+(Bugsink or Gitea errors, no in-app frames), the issue is filed as usual.
 
 The built-in `configPatterns` catch `ImproperlyConfigured`, "not configured",
 missing environment variables, settings, secrets and API keys, `KeyError` on

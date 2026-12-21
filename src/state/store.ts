@@ -217,7 +217,7 @@ export interface DigestRow {
 }
 
 /** What intake did with alerts, per class (bugsink/triage.ts). */
-export type TriageCounts = Record<"filed" | "config" | "ignored" | "burst", number>;
+export type TriageCounts = Record<"filed" | "config" | "ignored" | "burst" | "stale", number>;
 
 export class SlotOccupiedError extends Error {
   override name = "SlotOccupiedError";
@@ -815,7 +815,7 @@ export class StateStore {
 
   /** Alerts per triage class since `sinceDay` (YYYY-MM-DD), all projects. */
   triageCounts(sinceDay: string): TriageCounts {
-    const counts: TriageCounts = { filed: 0, config: 0, ignored: 0, burst: 0 };
+    const counts: TriageCounts = { filed: 0, config: 0, ignored: 0, burst: 0, stale: 0 };
     const rows = this.db
       .prepare(
         "SELECT class, SUM(count) AS total FROM bugsink_triage WHERE day >= ? GROUP BY class",

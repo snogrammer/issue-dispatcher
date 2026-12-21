@@ -135,13 +135,20 @@ export async function overviewPage() {
     vitals.week.sub.textContent = runCount(costs.last7d.runs);
 
     // Bugsink triage: shown once intake has seen an alert.
-    const triage = status.bugsink?.last7d ?? { filed: 0, config: 0, ignored: 0, burst: 0 };
-    const alerts = triage.filed + triage.config + triage.ignored + triage.burst;
+    const triage = {
+      filed: 0,
+      config: 0,
+      ignored: 0,
+      burst: 0,
+      stale: 0,
+      ...status.bugsink?.last7d,
+    };
+    const alerts = triage.filed + triage.config + triage.ignored + triage.burst + triage.stale;
     vitals.alerts.el.hidden = alerts === 0;
     tween(vitals.alerts.value, alerts, int);
-    vitals.alerts.sub.textContent = `${triage.filed} filed · ${triage.config} config · ${triage.burst} burst · ${triage.ignored} ignored`;
+    vitals.alerts.sub.textContent = `${triage.filed} filed · ${triage.config} config · ${triage.burst} burst · ${triage.stale} stale · ${triage.ignored} ignored`;
     vitals.alerts.el.title =
-      "Bugsink alerts in the last 7 days: filed for the bot, filed as configuration for a human, folded into an earlier issue's burst, or dropped by an ignore pattern.";
+      "Bugsink alerts in the last 7 days: filed for the bot, filed as configuration for a human, folded into an earlier issue's burst, closed as stale (its code is gone), or dropped by an ignore pattern.";
 
     board.update(status);
 

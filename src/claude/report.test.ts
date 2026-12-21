@@ -16,6 +16,8 @@ const REPORT: Report = {
     },
   ],
   followups: [{ title: "Later", body: "...", blocking: false, options: [] }],
+  rootCause: { category: "code", evidence: "" },
+  suppression: { suppresses: false, justification: "" },
   productionCheck: { verified: false, what: "" },
   checks: [
     { command: "pnpm test", result: "passed", note: "" },
@@ -81,6 +83,8 @@ describe("reportJsonSchema", () => {
         "branches",
         "decisions",
         "followups",
+        "rootCause",
+        "suppression",
         "productionCheck",
         "checks",
       ],

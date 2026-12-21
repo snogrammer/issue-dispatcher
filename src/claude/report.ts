@@ -9,6 +9,10 @@ import { issueFromBranch } from "../conventions.js";
  * opening PRs, filing questions).
  */
 
+/** Root-cause categories a report can state (#91). Only "code" ships without a human. */
+export const ROOT_CAUSES = ["code", "config", "secret", "data", "infra", "unknown"] as const;
+export type RootCause = (typeof ROOT_CAUSES)[number];
+
 export const reportSchema = z.strictObject({
   outcome: z
     .enum(["completed", "no_changes", "needs_human"])
@@ -62,6 +66,36 @@ export const reportSchema = z.strictObject({
     .describe(
       "Questions or follow-up work for a human, collected in one questions issue per issue you work on.",
     ),
+  rootCause: z
+    .strictObject({
+      category: z
+        .enum(ROOT_CAUSES)
+        .describe(
+          "Where the problem really lies: code (a bug a code change fixes), config (a setting), secret (a missing or wrong credential), data (bad or unexpected records), infra (hosting, network, a dependency being down), unknown (you couldn't tell).",
+        ),
+      evidence: z
+        .string()
+        .describe(
+          "What showed you the cause: the line, log, record or setting. Empty for code if obvious.",
+        ),
+    })
+    .describe(
+      "The root cause. Anything but code is raised as a blocking question for the human instead of being pushed.",
+    ),
+  suppression: z
+    .strictObject({
+      suppresses: z
+        .boolean()
+        .describe(
+          "True if the change only silences, catches and ignores, or downgrades an error (log level, Sentry/Bugsink filter, broad try/catch) instead of fixing its cause.",
+        ),
+      justification: z
+        .string()
+        .describe(
+          "Why suppressing is right here. Required when suppresses is true; empty otherwise.",
+        ),
+    })
+    .describe("Whether the change hides an error rather than fixing it."),
   productionCheck: z
     .strictObject({
       verified: z

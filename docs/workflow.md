@@ -20,6 +20,15 @@
    every check Claude reports passed; otherwise the issue is blocked with the
    list of checks. Then it opens one PR that says `Closes #n`. PR
    descriptions list the decisions Claude made on its own.
+
+   **Claude stops instead of guessing.** Its report names the root cause:
+   `code`, `config`, `secret`, `data`, `infra` or `unknown`. Only `code`
+   ships unattended. Anything else becomes a 🛑 blocking question with
+   Claude's evidence and nothing is pushed: fix the cause and close the
+   issue, or reply to have the change pushed anyway. The same goes for a
+   change that only silences or downgrades an error without a stated reason.
+   Each is asked once per issue.
+
 3. **CI decides.** When the PR's CI is green it is merged with the
    repo's default merge style (or `MERGE_STYLE`). Red CI starts a fix round
    with the failing job logs, once every CI run on that commit has finished;
