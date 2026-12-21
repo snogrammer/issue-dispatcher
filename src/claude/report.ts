@@ -62,6 +62,18 @@ export const reportSchema = z.strictObject({
     .describe(
       "Questions or follow-up work for a human, collected in one questions issue per issue you work on.",
     ),
+  productionCheck: z
+    .strictObject({
+      verified: z
+        .boolean()
+        .describe("True if you checked production state through the read-only production API."),
+      what: z
+        .string()
+        .describe(
+          "What you checked and found, or, if you couldn't check, what you assumed about production. Empty if production didn't matter.",
+        ),
+    })
+    .describe("Whether the change was verified against production."),
   checks: z
     .array(
       z.strictObject({

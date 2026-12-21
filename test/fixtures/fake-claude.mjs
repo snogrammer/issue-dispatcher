@@ -28,6 +28,7 @@ const report = {
   branches: [{ name: "claude/7-runner", title: "Runner", body: "Adds the runner." }],
   decisions: [],
   followups: [],
+  productionCheck: { verified: false, what: "" },
   checks: [{ command: "npm test", result: "passed", note: "" }],
 };
 

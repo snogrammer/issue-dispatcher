@@ -19,7 +19,8 @@ import { ensureWritableDir } from "./fs.js";
 import { GiteaClient } from "./gitea/client.js";
 import { GiteaError } from "./gitea/http.js";
 import { startStatusServer } from "./http/server.js";
-import { createLogger, LogBuffer, type Logger } from "./log.js";
+import { createLogger, LogBuffer, makeRedactor, type Logger } from "./log.js";
+import { prodTokenValues } from "./prod-api.js";
 import { initSentry, type ErrorReporter } from "./sentry.js";
 import { StateStore } from "./state/store.js";
 import { GitError, Workspace } from "./workspace/git.js";
@@ -44,8 +45,13 @@ export function createApp(
   config: Config,
   log: Logger,
   store: StateStore = StateStore.open(config.paths.dataDir),
+  secrets: readonly (string | undefined)[] = [],
 ): App {
-  const gitea = new GiteaClient({ baseUrl: config.gitea.url, token: config.gitea.token });
+  const gitea = new GiteaClient({
+    baseUrl: config.gitea.url,
+    token: config.gitea.token,
+    redact: makeRedactor(secrets),
+  });
   // The API client only needs URL and token: follow-through reads issues even
   // when alert intake (which also needs the webhook secret) is off.
   const bugsinkClient =
@@ -109,6 +115,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<App> {
     base.bugsink.webhookSecret,
     env.CLAUDE_CODE_OAUTH_TOKEN,
     env.ANTHROPIC_API_KEY,
+    ...prodTokenValues(env),
   ];
   const commit = env.GIT_SHA ?? "unknown";
   const reporter = await initSentry(base, { version: packageVersion(), commit, secrets, env });
@@ -158,7 +165,7 @@ async function start(
     dashboardOverrides: Object.keys(overrides),
   });
 
-  const app = createApp(config, log, store);
+  const app = createApp(config, log, store, run.secrets);
   const configManager = new ConfigManager({
     layers,
     live: config,

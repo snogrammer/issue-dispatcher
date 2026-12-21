@@ -47,6 +47,20 @@ describe("GiteaHttp.request", () => {
     expect(request?.body).toEqual({ title: "t" });
   });
 
+  it("redacts secrets from request bodies", async () => {
+    const fake = fakeFetch([jsonResponse({ id: 1 })]);
+    const client = new GiteaHttp({
+      baseUrl: "https://gitea.example.com/",
+      token: TOKEN,
+      fetch: fake.fetch,
+      redact: (text) => text.replaceAll("prod-key-1234", "[redacted]"),
+    });
+    await client.request("POST", "/repos/o/r/issues/1/comments", {
+      body: { body: "the run printed prod-key-1234 by mistake" },
+    });
+    expect(fake.requests[0]?.body).toEqual({ body: "the run printed [redacted] by mistake" });
+  });
+
   it("returns undefined for empty bodies and raw text when asked", async () => {
     const { client } = http([new Response(""), new Response("log line\n")]);
     expect(await client.request("POST", "/merge")).toBeUndefined();

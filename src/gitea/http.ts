@@ -38,6 +38,11 @@ export interface HttpOptions {
   baseDelayMs?: number;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Applied to every request body before it's sent: Claude's summaries and
+   * errors end up in comments, issues and PRs, and secrets must not (#88).
+   */
+  redact?: (text: string) => string;
 }
 
 export type Query = Record<string, string | number | boolean | undefined>;
@@ -107,6 +112,7 @@ export class GiteaHttp {
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.body);
+      if (this.options.redact !== undefined) body = this.options.redact(body);
     }
 
     for (let attempt = 0; ; attempt++) {
