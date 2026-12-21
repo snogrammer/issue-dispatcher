@@ -289,6 +289,13 @@ export class FakeGitea implements EngineGitea {
     return repo ? Promise.resolve(repo) : Promise.reject(notFound("GET", `/repos/${key(ref)}`));
   }
 
+  /** File texts by `owner/repo:path`, for getFile. */
+  readonly fileTexts = new Map<string, string>();
+
+  getFile({ owner, name }: RepoRef, path: string): Promise<string | undefined> {
+    return Promise.resolve(this.fileTexts.get(`${owner}/${name}:${path}`));
+  }
+
   listAccessibleRepos(): Promise<Repository[]> {
     return Promise.resolve([...this.repos.values()]);
   }

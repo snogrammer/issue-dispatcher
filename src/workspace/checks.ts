@@ -76,7 +76,16 @@ export function loadContract(dir: string): ContractLoad {
   const file = path.join(dir, CONTRACT_PATH);
   if (!existsSync(file)) return { kind: "none" };
   try {
-    const parsed = contractSchema.safeParse(parseYaml(readFileSync(file, "utf8")));
+    return parseContract(readFileSync(file, "utf8"));
+  } catch (error) {
+    return { kind: "invalid", error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Validate a contract's text, from a checkout or straight from Gitea. */
+export function parseContract(text: string): ContractLoad {
+  try {
+    const parsed = contractSchema.safeParse(parseYaml(text));
     if (!parsed.success) {
       return { kind: "invalid", error: z.prettifyError(parsed.error) };
     }

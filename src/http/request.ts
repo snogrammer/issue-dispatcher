@@ -48,6 +48,13 @@ export async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
+/** An optional list of strings from a request body. */
+export function stringList(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
+  throw new HttpError(400, "reset must be a list of keys");
+}
+
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

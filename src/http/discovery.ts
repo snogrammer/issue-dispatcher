@@ -1,6 +1,7 @@
 import type { BugsinkClient, BugsinkProject } from "../bugsink/client.js";
-import type { GiteaClient } from "../gitea/client.js";
+import { parseRepo, type GiteaClient } from "../gitea/client.js";
 import type { Repository } from "../gitea/types.js";
+import { CONTRACT_PATH, parseContract, type ContractLoad } from "../workspace/checks.js";
 
 /**
  * What the bot's tokens can see, for the Projects page (#102): every repo in
@@ -12,7 +13,7 @@ import type { Repository } from "../gitea/types.js";
 const KEEP_MS = 5 * 60_000;
 
 export interface DiscoveryDeps {
-  gitea: Pick<GiteaClient, "listAccessibleRepos">;
+  gitea: Pick<GiteaClient, "listAccessibleRepos" | "getFile">;
   /** Undefined when BUGSINK_URL or BUGSINK_API_TOKEN isn't set. */
   bugsink?: Pick<BugsinkClient, "listProjects"> | undefined;
   now?: () => number;
@@ -23,10 +24,19 @@ export class Discovery {
   /** Undefined when Bugsink isn't configured. */
   readonly bugsinkProjects: ((refresh?: boolean) => Promise<BugsinkProject[]>) | undefined;
 
+  private readonly gitea: DiscoveryDeps["gitea"];
+
   constructor({ gitea, bugsink, now = Date.now }: DiscoveryDeps) {
+    this.gitea = gitea;
     this.repos = cached(() => gitea.listAccessibleRepos(), now);
     this.bugsinkProjects =
       bugsink === undefined ? undefined : cached(() => bugsink.listProjects(), now);
+  }
+
+  /** The check contract on a repo's default branch. */
+  async checks(repo: string): Promise<ContractLoad> {
+    const text = await this.gitea.getFile(parseRepo(repo), CONTRACT_PATH);
+    return text === undefined ? { kind: "none" } : parseContract(text);
   }
 }
 

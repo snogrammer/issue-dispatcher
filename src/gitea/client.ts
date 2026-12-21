@@ -189,6 +189,21 @@ export class GiteaClient {
     }
   }
 
+  /** A file's text on the default branch, or undefined if it isn't there. */
+  async getFile({ owner, name }: RepoRef, path: string): Promise<string | undefined> {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    try {
+      const file = await this.http.request<{ content?: string | null }>(
+        "GET",
+        `${p`/repos/${owner}/${name}/contents/`}${encoded}`,
+      );
+      return Buffer.from(file.content ?? "", "base64").toString("utf8");
+    } catch (error) {
+      if (isNotFound(error)) return undefined;
+      throw error;
+    }
+  }
+
   /** Replace a comment's body (the dispatcher's status comment, #90). */
   editComment({ owner, name }: RepoRef, commentId: number, body: string): Promise<Comment> {
     return this.http.request("PATCH", p`/repos/${owner}/${name}/issues/comments/${commentId}`, {

@@ -19,6 +19,16 @@ import {
   table,
 } from "../ui.js";
 
+export const projectTabs = (repo, current) =>
+  segmented(
+    "Section",
+    [
+      { value: "overview", label: "Overview", href: `#/projects/${repo}` },
+      { value: "settings", label: "Settings", href: `#/projects/${repo}/settings` },
+    ],
+    current,
+  );
+
 export async function projectPage({ parts, query }) {
   const repo = `${parts[1]}/${parts[2]}`;
   const days = Number(query.get("days") ?? 30);
@@ -44,6 +54,7 @@ export async function projectPage({ parts, query }) {
           watched ? null : h("span", { class: "pill warn" }, "not watched"),
         ],
         actions: [
+          projectTabs(repo, "overview"),
           segmented(
             "Period",
             [7, 30, 90].map((d) => ({

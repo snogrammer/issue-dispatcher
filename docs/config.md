@@ -110,7 +110,7 @@ Each route entry accepts `model`, `effort` and `maxTurns`, all optional.
 Per repo, where its merges land. With an entry, an issue isn't done when its
 PR merges: the dispatcher waits for the deploy, checks health and version, and
 watches Bugsink first (see [workflow.md](workflow.md)). Set it in the file or as
-JSON under `deploy.repos` on the dashboard's Config page:
+on the project's [Settings tab](dashboard.md#project-settings):
 
 ```yaml
 deploy:
@@ -132,7 +132,7 @@ watch uses the projects mapped to the repo (`BUGSINK_PROJECTS` or the Projects p
 
 Per repo, a production API Claude may read to check production state (is a
 setting configured, does a record exist) instead of guessing. Set it in the
-file or as JSON under `prodApi.repos` on the dashboard:
+file or on the project's [Settings tab](dashboard.md#project-settings):
 
 ```yaml
 prodApi:

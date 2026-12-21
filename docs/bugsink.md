@@ -123,7 +123,9 @@ regression and the issue reopens for the bot. When the check can't run
 The built-in `configPatterns` catch `ImproperlyConfigured`, "not configured",
 missing environment variables, settings, secrets and API keys, `KeyError` on
 `*_KEY`/`_TOKEN`/`_SECRET`/`_URL` names, and invalid or expired credentials.
-Rules are set in the config file or on the dashboard (`bugsink.triage`):
+Global rules are set in the config file or on the Config page
+(`bugsink.triage`), and a project's own on its repo's
+[Settings tab](dashboard.md#project-settings) or under `projects`:
 
 ```yaml
 bugsink:

@@ -12,6 +12,7 @@ import {
   type ConfigLayers,
 } from "./config/load.js";
 import { ConfigManager, validateOverrides, type Overrides } from "./config/overrides.js";
+import { PROJECTS_KEY, TRIAGE_KEY } from "./config/projects.js";
 import { bugsinkConfigured, type Config } from "./config/schema.js";
 import { Engine } from "./engine/engine.js";
 import { prLifecycle } from "./engine/pr-lifecycle.js";
@@ -253,18 +254,33 @@ async function start(
  * (env changed underneath them, or a newer build tightened a limit), start
  * without them rather than refusing to start: the dashboard can fix them.
  */
-function withSavedOverrides(
+export function withSavedOverrides(
   layers: ConfigLayers,
   base: Config,
   saved: Overrides,
   log: Logger,
 ): { config: Config; overrides: Overrides } {
   if (Object.keys(saved).length === 0) return { config: base, overrides: {} };
-  try {
-    const overrides = validateOverrides(saved);
+  const attempt = (input: Overrides) => {
+    const overrides = validateOverrides(input);
     return { config: buildConfig(layers, overrides), overrides };
+  };
+  try {
+    return attempt(saved);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
+    // One project's settings can depend on the config file (notes for an API whose URL
+    // is there). Losing them mustn't also unwatch every repo.
+    const { [PROJECTS_KEY]: projects, [TRIAGE_KEY]: triage, ...rest } = saved;
+    if (projects !== undefined || triage !== undefined) {
+      try {
+        const kept = attempt(rest);
+        log.warn("ignoring saved project settings; they are no longer valid", { error });
+        return kept;
+      } catch (inner) {
+        if (!(inner instanceof ConfigError)) throw inner;
+      }
+    }
     log.warn("ignoring saved dashboard config; it is no longer valid", { error });
     return { config: base, overrides: {} };
   }

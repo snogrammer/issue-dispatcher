@@ -1,5 +1,12 @@
 import { ENV_VARS } from "./env.js";
 import { buildConfig, ConfigError, getAt, isTree, type ConfigLayers, type Tree } from "./load.js";
+import {
+  editProject,
+  PROJECTS_KEY,
+  projectView,
+  TRIAGE_KEY,
+  type ProjectView,
+} from "./projects.js";
 import { EFFORT_LEVELS, type Config } from "./schema.js";
 
 /**
@@ -173,6 +180,20 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
     group: "Bugsink",
     managed: true,
     help: "Bugsink project id to owner/repo, from the Projects page",
+  },
+  {
+    key: PROJECTS_KEY,
+    type: "json",
+    group: "Repos",
+    managed: true,
+    help: "Settings per owner/repo, from its project page",
+  },
+  {
+    key: TRIAGE_KEY,
+    type: "json",
+    group: "Bugsink",
+    managed: true,
+    help: "Triage per Bugsink project id, from the project page",
   },
   {
     key: "bugsink.enabled",
@@ -432,6 +453,19 @@ export class ConfigManager {
       // A repo list saved on the Config page before the toggles existed.
       ...(Object.hasOwn(this.overrides, "repos") ? { repos: without(live.repos) } : {}),
     });
+  }
+
+  // --- Project settings -----------------------------------------------------
+
+  /** One project's settings, each with its effective value and where it comes from. */
+  project(repo: string): ProjectView {
+    const { layers, live } = this.options;
+    return projectView(layers, this.overrides, live, repo);
+  }
+
+  /** Change one project's settings; see `editProject` for the shape. */
+  updateProject(repo: string, set: unknown, reset: readonly string[]): string[] {
+    return this.patch(editProject(this.overrides, this.options.live, repo, set, reset));
   }
 
   // --- Bugsink mapping ------------------------------------------------------

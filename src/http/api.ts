@@ -8,7 +8,15 @@ import type { StateStore } from "../state/store.js";
 import { LOGIN_DISABLED, type DashboardAuth } from "./auth.js";
 import type { Discovery } from "./discovery.js";
 import { handleProjectsApi } from "./projects-api.js";
-import { HttpError, isObject, ok, readJson, requireWrite, type Reply } from "./request.js";
+import {
+  HttpError,
+  isObject,
+  ok,
+  readJson,
+  requireWrite,
+  stringList,
+  type Reply,
+} from "./request.js";
 
 /**
  * The dashboard's JSON API under /api. Only the session check, login and
@@ -60,6 +68,8 @@ export const API_ENDPOINTS = [
   "/api/discovery/repos",
   "/api/discovery/bugsink",
   "/api/projects/:owner/:repo/watch",
+  "/api/projects/:owner/:repo/settings",
+  "/api/projects/:owner/:repo/checks",
   "/api/bugsink/projects/:id",
   ...ACTIONS.map((action) => `/api/actions/${action}`),
   "/api/logs",
@@ -226,12 +236,6 @@ export async function handleApi(
   }
 
   return undefined;
-}
-
-function stringList(value: unknown): string[] {
-  if (value === undefined) return [];
-  if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
-  throw new HttpError(400, "reset must be a list of keys");
 }
 
 function runAction(deps: ApiDeps, action: (typeof ACTIONS)[number]): void {

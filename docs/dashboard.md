@@ -117,6 +117,30 @@ in `BUGSINK_PROJECTS` is read-only here. It needs `BUGSINK_URL` and
 
 Both lists are kept for five minutes. **Refresh** looks again now.
 
+### Project settings
+
+Click a project, then **Settings**, to set it up without writing JSON:
+
+- **Bugsink**: ignore and config patterns and the burst window, for each
+  Bugsink project mapped to the repo ([triage](bugsink.md#triage)).
+- **Deploy follow-through**: workflow, health and version URLs, timeouts
+  ([details](config.md#post-merge-follow-through)).
+- **Production API**: base URL, token variable and notes
+  ([details](config.md#read-only-production-access)).
+- **Routing**: model, effort and turn limit for the repo's runs.
+- **Checks**: the repo's [check contract](checks.md), to read. Change it in the
+  repo.
+
+Each field shows its value and where it comes from. Only the fields you change
+are stored, and they win over the config file and over JSON saved on the Config
+page (file < Config page < project settings). An emptied field is unset for the
+repo; **Reset** hands it back to the config file. **Turn off** ignores the
+file's whole section for the repo, and **Use config file** undoes that.
+
+If a project's settings stop being valid, for example because the file entry
+they added to was deleted, the dispatcher logs a warning and starts without the
+project settings. Watched repos and other dashboard config still apply.
+
 ## Config
 
 The Config page edits these settings, which apply to the running dispatcher
@@ -155,19 +179,22 @@ dashboard again replaces them.
 The dashboard uses a small JSON API, which is also usable from scripts with a
 bearer token. Only the session, login and logout endpoints answer without one:
 
-| Endpoint                                                                      | Notes                                                                                        |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `GET /api/session`                                                            | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version   |
-| `POST /api/login` `{"token": …}`, `POST /api/logout`                          | Public. Session cookie                                                                       |
-| `GET /api/runs?repo&phase&exit&model&limit&before`                            | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`     |
-| `GET /api/costs?days=30&repo`                                                 | Totals per day, repo and model; `repo` narrows to one project                                |
-| `GET /api/projects?days=7`                                                    | Per repo: runs by outcome, spend, tokens, last run, issues done and dropped                  |
-| `GET /api/activity?limit&repo&before`                                         | Runs started and finished, issues done and dropped, newest first. Page with `before=<next>`  |
-| `GET /api/work/<owner>/<repo>/<issue>`                                        | One issue's work record and runs                                                             |
-| `GET /api/config`, `PATCH /api/config` `{"set": {…}, "reset": ["key"]}`       | Config view; change or drop single overrides                                                 |
-| `PUT /api/config` `{"overrides": {…}}`                                        | Replace the override document. Projects page settings it doesn't mention are kept            |
-| `GET /api/discovery/repos?refresh`, `GET /api/discovery/bugsink?refresh`      | Repos and Bugsink projects the bot's tokens can see; `refresh=1` skips the five-minute cache |
-| `PUT /api/projects/<owner>/<repo>/watch` `{"watched": true}`                  | Watch a repo or stop                                                                         |
-| `PUT /api/bugsink/projects/<id>` `{"repo": "owner/repo"}`                     | Send a Bugsink project's alerts to a repo; `null` unmaps it                                  |
-| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}` | Control actions                                                                              |
-| `GET /api/logs?limit`, `GET /api/logs/stream`                                 | Recent lines; live lines as server-sent events                                               |
+| Endpoint                                                                                                          | Notes                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /api/session`                                                                                                | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version   |
+| `POST /api/login` `{"token": …}`, `POST /api/logout`                                                              | Public. Session cookie                                                                       |
+| `GET /api/runs?repo&phase&exit&model&limit&before`                                                                | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`     |
+| `GET /api/costs?days=30&repo`                                                                                     | Totals per day, repo and model; `repo` narrows to one project                                |
+| `GET /api/projects?days=7`                                                                                        | Per repo: runs by outcome, spend, tokens, last run, issues done and dropped                  |
+| `GET /api/activity?limit&repo&before`                                                                             | Runs started and finished, issues done and dropped, newest first. Page with `before=<next>`  |
+| `GET /api/work/<owner>/<repo>/<issue>`                                                                            | One issue's work record and runs                                                             |
+| `GET /api/config`, `PATCH /api/config` `{"set": {…}, "reset": ["key"]}`                                           | Config view; change or drop single overrides                                                 |
+| `PUT /api/config` `{"overrides": {…}}`                                                                            | Replace the override document. Projects page settings it doesn't mention are kept            |
+| `GET /api/discovery/repos?refresh`, `GET /api/discovery/bugsink?refresh`                                          | Repos and Bugsink projects the bot's tokens can see; `refresh=1` skips the five-minute cache |
+| `PUT /api/projects/<owner>/<repo>/watch` `{"watched": true}`                                                      | Watch a repo or stop                                                                         |
+| `GET /api/projects/<owner>/<repo>/settings`                                                                       | One project's settings, with values and sources                                              |
+| `PUT /api/projects/<owner>/<repo>/settings` `{"set": {"deploy": {"timeoutMin": 45}}, "reset": ["routing.model"]}` | Change or reset single fields; `null` unsets a field or turns a section off                  |
+| `GET /api/projects/<owner>/<repo>/checks`                                                                         | The repo's check contract                                                                    |
+| `PUT /api/bugsink/projects/<id>` `{"repo": "owner/repo"}`                                                         | Send a Bugsink project's alerts to a repo; `null` unmaps it                                  |
+| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}`                                     | Control actions                                                                              |
+| `GET /api/logs?limit`, `GET /api/logs/stream`                                                                     | Recent lines; live lines as server-sent events                                               |

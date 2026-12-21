@@ -147,7 +147,7 @@ describe("repo discovery", () => {
     const failed = await call("/api/discovery/repos");
     expect(failed).toMatchObject({
       status: 502,
-      body: { error: "couldn't list from Gitea: gitea down" },
+      body: { error: "couldn't read from Gitea: gitea down" },
     });
     await call("/api/discovery/repos");
     await call("/api/discovery/repos");
@@ -226,5 +226,50 @@ describe("PATCH /api/config", () => {
     expect(config).toMatchObject({ pollIntervalS: 60, ciMaxQueue: 5, maxFixAttempts: 1 });
     expect((await patch({ reset: "x" })).status).toBe(400);
     expect((await patch({ set: { "gitea.token": "x" } })).status).toBe(400);
+  });
+});
+
+describe("project settings", () => {
+  const settings = "/api/projects/org/a/settings";
+
+  it("shows, changes and resets a project's settings", async () => {
+    const { config, store } = await start();
+    const { body } = await put(settings, { set: { deploy: { timeoutMin: 45 } } });
+    expect(body.changed).toEqual(["deploy.repos"]);
+    expect(config.deploy.repos["org/a"]?.timeoutMin).toBe(45);
+
+    const restarted = await start({ store });
+    expect(restarted.config.deploy.repos["org/a"]?.timeoutMin).toBe(45);
+    expect(JSON.stringify((await call(settings)).body)).toContain('"own":true');
+    await put(settings, { reset: ["deploy.timeoutMin"] });
+    expect(restarted.config.deploy.repos).toEqual({});
+  });
+
+  it("answers 400 for bad settings and refuses a missing session", async () => {
+    const { config } = await start();
+    expect((await put(settings, { set: { deploy: { timeoutMin: 0 } } })).status).toBe(400);
+    expect((await put(settings, { reset: "deploy" })).status).toBe(400);
+    const set = { deploy: { timeoutMin: 5 } };
+    expect((await put(settings, { set }, { authorization: "" })).status).toBe(401);
+    expect(config.deploy.repos).toEqual({});
+  });
+
+  it("reads the check contract from the repo, without its env values", async () => {
+    const { gitea } = await start();
+    const checks = () => call("/api/projects/org/a/checks");
+    expect((await checks()).body).toEqual({ kind: "none" });
+    gitea.fileTexts.set(
+      "org/a:.dispatcher/checks.yml",
+      "env: { KEY: hunter2 }\nservices: { postgres: { env: DB } }\nsteps: [{ name: test, run: pnpm test }]",
+    );
+    const { body } = await checks();
+    expect(body).toMatchObject({
+      kind: "found",
+      steps: [{ name: "test" }],
+      services: ["postgres"],
+    });
+    expect(JSON.stringify(body)).not.toContain("hunter2");
+    gitea.fileTexts.set("org/a:.dispatcher/checks.yml", "steps: []");
+    expect((await checks()).body).toMatchObject({ kind: "invalid" });
   });
 });

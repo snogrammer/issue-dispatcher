@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import type { z } from "zod";
 
 import { CONFIG_FILE_VAR, ENV_VARS, parseEnvValue } from "./env.js";
+import { applyProjectSettings, PROJECTS_KEY, TRIAGE_KEY } from "./projects.js";
 import { configSchema, type Config } from "./schema.js";
 
 /**
@@ -49,7 +50,8 @@ export function readConfigLayers(options: LoadConfigOptions = {}): ConfigLayers 
 /**
  * Validate file < env < overrides. Each override replaces the whole value at
  * its key (so an edited routing table or repo list is taken as a whole), and
- * `null` unsets an optional key.
+ * `null` unsets an optional key. Project page settings are the exception: they
+ * go in last, field by field (see projects.ts).
  */
 export function buildConfig(
   layers: ConfigLayers,
@@ -58,10 +60,12 @@ export function buildConfig(
   // A copy: deepMerge shares unmerged subtrees with the layers, which must stay intact.
   const tree = structuredClone(deepMerge(layers.file, layers.env));
   for (const [key, value] of Object.entries(overrides)) {
+    if (key === PROJECTS_KEY || key === TRIAGE_KEY) continue;
     const path = key.split(".");
     if (value === null) deleteAt(tree, path);
     else setAt(tree, path, structuredClone(value));
   }
+  applyProjectSettings(tree, overrides);
   const result = configSchema.safeParse(tree);
   if (!result.success) {
     throw new ConfigError(formatIssues(result.error.issues, layers.configFile));
