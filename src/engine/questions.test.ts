@@ -344,3 +344,56 @@ describe("resuming with answers", () => {
     });
   });
 });
+
+describe("root-cause gate (#91)", () => {
+  const CONFIG_CAUSE: Partial<Report> = {
+    rootCause: { category: "secret", evidence: "STRIPE_KEY is unset in production." },
+  };
+
+  it("asks instead of pushing when the cause isn't code, then pushes once answered", async () => {
+    const { gitea, engine, runner, store, workspace } = fixture();
+    runner.script({ report: report(1, CONFIG_CAUSE) }, { report: report(1, CONFIG_CAUSE) });
+
+    await cycle(engine);
+
+    expect(workspace(A).pushed).toEqual([]);
+    expect(gitea.pulls.get(A) ?? []).toEqual([]);
+    expect(store.getWork(A, 1)?.state).toBe("blocked");
+    const questions = gitea.issue(A, 2);
+    expect(questions.body).toContain(
+      "### 🛑 Blocking: Claude thinks the root cause is secret, not code",
+    );
+    expect(questions.body).toContain("**Evidence:** STRIPE_KEY is unset in production.");
+    expect(gitea.dependencies.get(`${A}#1`)).toEqual([2]);
+
+    // The reviewer says push it anyway: the resumed run, same cause, ships.
+    gitea.commentAs(A, 2, REVIEWER, "Push it, I've set the key too.");
+    await cycle(engine);
+    expect(runner.requests.at(-1)?.resumeSessionId).toBe("session-1");
+    expect(store.getWork(A, 1)).toMatchObject({ state: "in-review", prStack: [3] });
+  });
+
+  it("asks when the change only suppresses the error without saying why", async () => {
+    const { gitea, engine, runner, workspace } = fixture();
+    runner.script({
+      report: report(1, { suppression: { suppresses: true, justification: "" } }),
+    });
+    await cycle(engine);
+    expect(workspace(A).pushed).toEqual([]);
+    expect(gitea.issue(A, 2).body).toContain("Claude's change only suppresses the error");
+  });
+
+  it("ships a justified suppression", async () => {
+    const { engine, runner, store } = fixture();
+    runner.script({
+      report: report(1, {
+        suppression: {
+          suppresses: true,
+          justification: "Client disconnects are expected; they were logged as errors.",
+        },
+      }),
+    });
+    await cycle(engine);
+    expect(store.getWork(A, 1)).toMatchObject({ state: "in-review", prStack: [2] });
+  });
+});

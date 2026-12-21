@@ -276,6 +276,14 @@ export class FakeGitea implements EngineGitea {
     return Promise.resolve(user(this.botLogin));
   }
 
+  /** Files on each repo's default branch, for `fileExists`: `owner/name:path`. */
+  readonly files = new Set<string>();
+
+  fileExists(ref: RepoRef, path: string): Promise<boolean> {
+    this.calls.push(`fileExists ${key(ref)}:${path}`);
+    return Promise.resolve(this.files.has(`${key(ref)}:${path}`));
+  }
+
   getRepo(ref: RepoRef): Promise<Repository> {
     const repo = this.repos.get(key(ref));
     return repo ? Promise.resolve(repo) : Promise.reject(notFound("GET", `/repos/${key(ref)}`));

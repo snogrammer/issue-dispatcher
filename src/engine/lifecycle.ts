@@ -63,6 +63,11 @@ export interface EngineActions {
    * answered (then the work resumes with the answer).
    */
   escalate(context: WorkContext, escalation: Escalation): Promise<void>;
+  /**
+   * Like `escalate`, but only once: true if the issue now waits on the
+   * question, false if the same question was already answered (go on).
+   */
+  askOnce(context: WorkContext, escalation: Escalation): Promise<boolean>;
   /** Release the repo slot and remove state labels. */
   finish(context: WorkContext, outcome: "done" | "abandoned"): Promise<void>;
   /** The repo's workspace (only touch it while no run is going). */
@@ -84,6 +89,48 @@ export interface Lifecycle {
   inReview(context: WorkContext, actions: EngineActions): Promise<void>;
   /** Called each poll while the issue is `blocked` and no run is going. */
   blocked(context: WorkContext, actions: EngineActions): Promise<void>;
+}
+
+/**
+ * Stop instead of guessing (#91). A fix ships unattended only when Claude
+ * says the cause is in the code. A config, secret, data or infra cause (or
+ * one it couldn't pin down) is a question for the human with Claude's
+ * evidence, not a code change that makes the alarm quieter while the problem
+ * stays. Likewise a change that only suppresses an error needs a stated
+ * reason. Each question is asked once per issue: after the human answers,
+ * the resumed run is allowed to push.
+ */
+async function gateRootCause(
+  context: WorkContext,
+  report: Report,
+  actions: EngineActions,
+): Promise<boolean> {
+  const { category, evidence } = report.rootCause;
+  const number = String(context.issue.number);
+  if (category !== "code") {
+    return actions.askOnce(context, {
+      key: `rootcause:${number}:${category}`,
+      title: `Claude thinks the root cause is ${category === "unknown" ? "unclear" : `${category}, not code`}`,
+      body: [
+        `Claude made a change, but says the cause of #${number} is **${category}**, so nothing was pushed: a code change could hide the problem instead of fixing it.`,
+        evidence.trim() === "" ? "" : `**Evidence:** ${evidence.trim()}`,
+        report.summary,
+        "Fix the cause yourself and close #" +
+          number +
+          ", or reply here to have the change pushed anyway.",
+      ]
+        .filter((part) => part !== "")
+        .join("\n\n"),
+    });
+  }
+  if (report.suppression.suppresses && report.suppression.justification.trim() === "") {
+    return actions.askOnce(context, {
+      key: `suppression:${number}`,
+      title: "Claude's change only suppresses the error",
+      body: `The change silences or downgrades the error instead of fixing it, and Claude gave no reason why that's right, so nothing was pushed.\n\n${report.summary}\n\nReply here to push it anyway, or say what to do instead.`,
+    });
+  }
+  return false;
 }
 
 /**
@@ -114,6 +161,7 @@ export async function blockForReport(
     await actions.block(context, `${what}\n\n${report.summary}`);
     return true;
   }
+  if (await gateRootCause(context, report, actions)) return true;
   // CI is the last line of defence, not the first: never push work whose
   // checks failed or could not run locally (#52).
   const unmet = report.checks.filter((check) => check.result !== "passed");

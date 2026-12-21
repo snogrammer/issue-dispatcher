@@ -15,6 +15,13 @@ const CONTEXT: PromptContext = {
 };
 
 describe("systemRules", () => {
+  it("asks for the root cause and to stop instead of guessing (#91)", () => {
+    const rules = systemRules(CONTEXT);
+    expect(rules).toContain("report it under rootCause");
+    expect(rules).toContain("set suppression.suppresses and explain why");
+    expect(rules).toContain("still exists on this branch");
+  });
+
   it("offers the production API only when one is configured, and asks for productionCheck", () => {
     const without = systemRules(CONTEXT);
     expect(without).toContain("You can't see production.");

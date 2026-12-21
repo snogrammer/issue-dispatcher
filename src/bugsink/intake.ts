@@ -8,6 +8,7 @@ import { ensureLabels, type LabelSpec } from "../labels.js";
 import { silentLogger, type Logger } from "../log.js";
 import type { BugsinkLink, StateStore } from "../state/store.js";
 import type { BugsinkClient } from "./client.js";
+import { checkStale, type StaleResult } from "./stale.js";
 import { classify, projectTriage, signature } from "./triage.js";
 
 /**
@@ -38,6 +39,7 @@ import { classify, projectTriage, signature } from "./triage.js";
 export const BUGSINK_LABEL = "bugsink";
 export const FROZEN_LABEL = "bugsink:frozen";
 export const CONFIG_LABEL = "bugsink:config";
+export const STALE_LABEL = "bugsink:stale";
 
 const LABELS: LabelSpec[] = [
   { name: BUGSINK_LABEL, color: "5319e7", description: "Filed from a Bugsink error alert" },
@@ -50,6 +52,11 @@ const LABELS: LabelSpec[] = [
     name: CONFIG_LABEL,
     color: "fbca04",
     description: "A configuration or secret problem: needs a value set, not a code change",
+  },
+  {
+    name: STALE_LABEL,
+    color: "cccccc",
+    description: "The stacktrace points only at code no longer on the default branch",
   },
 ];
 
@@ -77,6 +84,8 @@ const MAX_STACKTRACE = 8000;
 export type BugsinkGitea = Pick<
   GiteaClient,
   | "getIssue"
+  | "getRepo"
+  | "fileExists"
   | "createIssue"
   | "editIssue"
   | "createComment"
@@ -85,7 +94,10 @@ export type BugsinkGitea = Pick<
   | "addLabels"
 >;
 
-export type BugsinkApi = Pick<BugsinkClient, "resolve" | "mute" | "comment" | "latestStacktrace">;
+export type BugsinkApi = Pick<
+  BugsinkClient,
+  "resolve" | "mute" | "comment" | "latestStacktrace" | "latestInAppFiles"
+>;
 
 export interface BugsinkDeskDeps {
   config: Config;
@@ -258,6 +270,13 @@ export class BugsinkDesk {
     const ref = parseRepo(repo);
     await this.ensureLabels(repo);
     const stacktrace = await this.stacktrace(alert.id);
+    if (triageClass === "code") {
+      const stale = await this.staleCheck(alert.id, repo);
+      if (stale !== undefined) {
+        await this.fileStale(alert, repo, sig, stacktrace, stale);
+        return;
+      }
+    }
     const config = triageClass === "config";
     const issue = await this.gitea.createIssue(ref, {
       title: truncate(`Bugsink${config ? " (config)" : ""}: ${alertTitle(alert)}`, MAX_TITLE),
@@ -404,6 +423,80 @@ export class BugsinkDesk {
   }
 
   /** Best effort: an issue without its stacktrace is still worth filing. */
+  /**
+   * The stale-stacktrace check (#91, `stale.ts`): the evidence if every in-app
+   * frame's file is gone from the default branch, otherwise undefined. Any
+   * failure means "not stale": a doubt files the issue as usual.
+   */
+  private async staleCheck(issueId: string, repo: string): Promise<StaleResult | undefined> {
+    try {
+      const files = await this.bugsink.latestInAppFiles(issueId);
+      if (files === undefined || files.length === 0) return undefined;
+      const ref = parseRepo(repo);
+      const branch = (await this.gitea.getRepo(ref)).default_branch;
+      const result = await checkStale(files, (path) => this.gitea.fileExists(ref, path, branch));
+      return result.stale ? result : undefined;
+    } catch (error) {
+      this.log.warn("stale-stacktrace check failed; filing as usual", {
+        bugsinkIssue: issueId,
+        error,
+      });
+      return undefined;
+    }
+  }
+
+  /** File it closed, with the evidence, and resolve it in Bugsink: no run. */
+  private async fileStale(
+    alert: Alert,
+    repo: string,
+    sig: string,
+    stacktrace: string | undefined,
+    stale: StaleResult,
+  ): Promise<void> {
+    const ref = parseRepo(repo);
+    const files = stale.checked.map((entry) => `- \`${entry.file.replaceAll("`", "'")}\``);
+    const issue = await this.gitea.createIssue(ref, {
+      title: truncate(`Bugsink (stale): ${alertTitle(alert)}`, MAX_TITLE),
+      body: [
+        issueBody(alert, undefined).replace(/\n\n<!-- bugsink:.*-->$/, ""),
+        `**Closed as stale, without a fix attempt:** none of the files in the stacktrace exist on the default branch any more, so the error comes from code that has since been removed (likely an old release still running, or a deploy that hasn't happened yet).\n\n${files.join("\n")}`,
+        `If the error keeps coming after the current code is deployed, Bugsink reports it as a regression and this issue reopens for ${this.bot()}.`,
+        stacktraceBlock(stacktrace).trim(),
+        `<!-- bugsink:${alert.id} -->`,
+      ]
+        .filter((part) => part !== "")
+        .join("\n\n"),
+      assignees: [],
+    });
+    this.store.saveBugsinkLink({
+      bugsinkIssue: alert.id,
+      project: alert.project,
+      repo,
+      issue: issue.number,
+      state: "resolved",
+      regressions: 0,
+      attemptAt: this.timestamp(),
+      signature: sig,
+    });
+    this.store.countTriage(alert.project, "stale");
+    await this.gitea.addLabels(ref, issue.number, [BUGSINK_LABEL, STALE_LABEL]);
+    await this.gitea.editIssue(ref, issue.number, { state: "closed" });
+    this.log.info("bugsink alert is stale; filed closed", {
+      bugsinkIssue: alert.id,
+      repo,
+      issue: issue.number,
+    });
+    try {
+      await this.bugsink.resolve(alert.id);
+    } catch (error) {
+      this.log.warn("could not resolve stale bugsink issue", { bugsinkIssue: alert.id, error });
+    }
+    await this.tellBugsink(
+      alert.id,
+      `The code in this stacktrace is gone from the default branch: closed as stale in ${issue.html_url}.`,
+    );
+  }
+
   private async stacktrace(issueId: string): Promise<string | undefined> {
     try {
       return await this.bugsink.latestStacktrace(issueId);

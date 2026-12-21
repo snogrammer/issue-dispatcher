@@ -88,6 +88,8 @@ export function report(issue: number, overrides: Partial<Report> = {}): Report {
     branches: [{ name: `claude/${String(issue)}-x`, title: "T", body: "B" }],
     decisions: [],
     followups: [],
+    rootCause: { category: "code", evidence: "" },
+    suppression: { suppresses: false, justification: "" },
     productionCheck: { verified: false, what: "" },
     checks: [{ command: "pnpm test", result: "passed", note: "" }],
     ...overrides,

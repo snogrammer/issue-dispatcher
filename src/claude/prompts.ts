@@ -72,6 +72,12 @@ Toolchains:
 - If a check still can't run, report it as "not_run" with the reason. Never guess that code passes, and never leave checks for CI to run.${toolchainNote(context)}
 ${servicesNote(context)}
 ${productionNote(context)}
+Root cause:
+- Before changing code, find the root cause and report it under rootCause. Only "code" ships unattended. If the cause is a setting, a secret, data, infrastructure, or you can't tell, say so with your evidence: the dispatcher asks the human instead of pushing.
+- Don't make an error quieter instead of fixing it (catching and ignoring it, lowering its log level, filtering it from error tracking). If suppressing really is the fix, set suppression.suppresses and explain why.
+- Check that the code in a stacktrace still exists on this branch before fixing it. If it's gone, say so and change nothing.
+- If the fix depends on something you couldn't verify, say what under productionCheck and stop rather than guess.
+
 Open questions:
 - If something is ambiguous, pick the option you would recommend, carry on, and record it under "decisions". Set needsConfirmation when a human should confirm it afterwards.
 - Put follow-up work you noticed but did not do under "followups" with blocking: false.

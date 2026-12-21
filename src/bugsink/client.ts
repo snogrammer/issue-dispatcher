@@ -30,6 +30,31 @@ export interface BugsinkOptions {
   fetch?: typeof fetch;
 }
 
+interface Frame {
+  filename?: string | null;
+  abs_path?: string | null;
+  in_app?: boolean | null;
+}
+
+/** The distinct files of a Sentry-format event's in-app frames, innermost first. */
+export function inAppFiles(data: unknown): string[] {
+  const exception = (data as { exception?: unknown } | null | undefined)?.exception;
+  const values = Array.isArray(exception)
+    ? exception
+    : ((exception as { values?: unknown } | undefined)?.values ?? []);
+  const files: string[] = [];
+  for (const value of Array.isArray(values) ? values : []) {
+    const frames = (value as { stacktrace?: { frames?: Frame[] } }).stacktrace?.frames ?? [];
+    for (const frame of [...frames].reverse()) {
+      const file = frame.filename ?? frame.abs_path;
+      if (frame.in_app !== true || typeof file !== "string" || file === "") continue;
+      if (/node_modules|site-packages|dist-packages|^node:|^<|^internal\//.test(file)) continue;
+      if (!files.includes(file)) files.push(file);
+    }
+  }
+  return files;
+}
+
 interface EventList {
   results: { id: string }[];
 }
@@ -81,15 +106,32 @@ export class BugsinkClient {
 
   /** The newest event's stacktrace as Markdown, or undefined if the issue has no events. */
   async latestStacktrace(issueId: string): Promise<string | undefined> {
+    const latest = await this.latestEvent(issueId);
+    if (latest === undefined) return undefined;
+    return this.send("GET", p`/events/${latest.id}/stacktrace/`);
+  }
+
+  /**
+   * The files of the newest event's in-app stack frames (#91), or undefined
+   * if the issue has no events.
+   */
+  async latestInAppFiles(issueId: string): Promise<string[] | undefined> {
+    const latest = await this.latestEvent(issueId);
+    if (latest === undefined) return undefined;
+    const event = JSON.parse(await this.send("GET", p`/events/${latest.id}/`)) as {
+      data?: unknown;
+    };
+    return inAppFiles(event.data);
+  }
+
+  private async latestEvent(issueId: string): Promise<{ id: string } | undefined> {
     const events = JSON.parse(
       await this.send(
         "GET",
         `/events/?${new URLSearchParams({ issue: issueId, order: "desc" }).toString()}`,
       ),
     ) as EventList;
-    const latest = events.results[0];
-    if (latest === undefined) return undefined;
-    return this.send("GET", p`/events/${latest.id}/stacktrace/`);
+    return events.results[0];
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<string> {
