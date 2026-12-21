@@ -143,6 +143,15 @@ describe("followThrough", () => {
     expect(result.kind === "failed" ? result.issues?.map((i) => i.id) : []).toEqual(["b1", "back"]);
   });
 
+  it("retries an unreachable Bugsink, then lets the deploy through with a note", async () => {
+    const down = probe({ bugsinkIssues: () => Promise.reject(new Error("timed out")) });
+    expect(await check(6, down)).toMatchObject({ kind: "waiting", step: "errors" });
+    expect(await check(31, down)).toEqual({
+      kind: "done",
+      notes: ["Bugsink didn't answer (timed out), so new errors weren't checked."],
+    });
+  });
+
   it("skips the Bugsink watch when the repo has no Bugsink project", async () => {
     expect(await check(0, probe(), [])).toEqual({ kind: "done", notes: [] });
   });

@@ -116,7 +116,19 @@ export async function followThrough(input: FollowInput): Promise<FollowResult> {
     const since = input.mergedAt.toISOString();
     const issues: BugsinkIssue[] = [];
     for (const project of input.bugsinkProjects) {
-      for (const issue of await probe.bugsinkIssues(project)) {
+      let recent: BugsinkIssue[];
+      try {
+        recent = await probe.bugsinkIssues(project);
+      } catch (error) {
+        // Monitoring being down isn't the change's fault: retry, then let it through.
+        const why = error instanceof Error ? error.message : String(error);
+        if (elapsedMin < target.timeoutMin) {
+          return { kind: "waiting", step: "errors", detail: `Bugsink didn't answer: ${why}` };
+        }
+        notes.push(`Bugsink didn't answer (${why}), so new errors weren't checked.`);
+        return { kind: "done", notes };
+      }
+      for (const issue of recent) {
         const isNew = issue.first_seen >= since;
         const regressed = issue.last_seen >= since && (issue.fixed_at?.length ?? 0) > 0;
         if (isNew || regressed) issues.push(issue);
