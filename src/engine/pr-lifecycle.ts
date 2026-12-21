@@ -574,6 +574,9 @@ function pullBody(context: WorkContext, report: Report, followed: boolean): stri
   return [
     stripClosingRefs(branch?.body ?? "", context.issue.number),
     decisions.length > 0 ? `## Decisions\n\n${decisions.join("\n")}` : "",
+    report.productionCheck.what.trim() === ""
+      ? ""
+      : `**Production:** ${report.productionCheck.verified ? "verified against production" : "not verified against production"}. ${report.productionCheck.what.trim()}`,
     link,
     "---\nOpened by IssueDispatcher. Merges automatically when CI passes.",
   ]

@@ -127,6 +127,41 @@ Every field is optional; a step without its setting is skipped. The Bugsink
 watch uses the projects mapped to the repo in `BUGSINK_PROJECTS` and needs
 `BUGSINK_URL` and `BUGSINK_API_TOKEN`.
 
+### Read-only production access
+
+Per repo, a production API Claude may read to check production state (is a
+setting configured, does a record exist) instead of guessing. Set it in the
+file or as JSON under `prodApi.repos` on the dashboard:
+
+```yaml
+prodApi:
+  repos:
+    example-org/web-app:
+      baseUrl: https://app.example.com/api
+      tokenEnv: PROD_API_TOKEN_WEB_APP # the variable holding the key, never the key itself
+      notes: GET /admin/settings lists which integrations are configured. # optional, for Claude
+```
+
+**The key must have no write scope.** Create a dedicated read-only key for the
+dispatcher; it's the only thing keeping a run from changing production.
+
+How the key is kept contained:
+
+- It lives only in its environment variable, which must be named
+  `PROD_API_TOKEN_<NAME>`. Every value of such a variable is redacted from the
+  logs, the dashboard and everything the dispatcher sends to Gitea (comments,
+  issues, PRs), from startup on.
+- `PROD_API_TOKEN_*` variables are stripped from every child process. A run gets
+  only its own repo's key, as `PROD_API_TOKEN` (with `PROD_API_URL`), and check
+  contracts get none.
+- It is never written into the workspace, the prompt or a PR body. The prompt
+  names the base URL and the variables, and tells Claude never to write the key
+  anywhere.
+
+Claude reports what it checked (or assumed) in the report's `productionCheck`,
+which the PR description shows. A repo without an entry gets a prompt saying
+production isn't visible, so its runs record their assumptions instead.
+
 ### How a run's model, effort and turn limit are chosen
 
 Each layer overrides the ones before it, field by field:

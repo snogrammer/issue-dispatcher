@@ -316,6 +316,37 @@ describe("after a run", () => {
     expect(runner.requests).toHaveLength(1);
   });
 
+  it("gives a run its repo's read-only production API, without the key in the prompt", async () => {
+    const { gitea, config, make, runner } = setup();
+    config.prodApi.repos[A] = {
+      baseUrl: "https://shop.example.com/api",
+      tokenEnv: "PROD_API_TOKEN_SHOP",
+      notes: "GET /settings lists configured integrations.",
+    };
+    const engine = make({ env: { PROD_API_TOKEN_SHOP: "shop-key-123456" } });
+    gitea.addIssue(A, { number: 1 });
+    gitea.addIssue(B, { number: 2 });
+    runner.script({ report: report(1) }, { report: report(2) });
+
+    await cycle(engine);
+
+    const shop = runner.requests.find((request) => request.issue === 1);
+    expect(shop?.env).toMatchObject({
+      PROD_API_URL: "https://shop.example.com/api",
+      PROD_API_TOKEN: "shop-key-123456",
+    });
+    expect(shop?.systemPrompt).toContain("production API is at https://shop.example.com/api");
+    expect(shop?.systemPrompt).toContain("GET /settings lists configured integrations.");
+    expect(shop?.systemPrompt).not.toContain("shop-key-123456");
+    expect(shop?.prompt).not.toContain("shop-key-123456");
+
+    // Another repo's run (one session at a time) gets no key and is told so.
+    await cycle(engine);
+    const other = runner.requests.find((request) => request.issue === 2);
+    expect(other?.env ?? {}).not.toHaveProperty("PROD_API_TOKEN");
+    expect(other?.systemPrompt).toContain("You can't see production.");
+  });
+
   it("runs Claude with the installed toolchain, and tells it what couldn't be installed", async () => {
     const { gitea, engine, runner, workspace } = setup();
     gitea.addIssue(A, { number: 1 });

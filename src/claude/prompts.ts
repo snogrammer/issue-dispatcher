@@ -32,6 +32,8 @@ export interface PromptContext {
   testServices?: string[];
   /** The repo's check contract (`.dispatcher/checks.yml`), when it has one (#86). */
   checkSteps?: { name: string; run: string }[];
+  /** A read-only production API for this repo, when one is configured (#88). */
+  productionApi?: { baseUrl: string; notes?: string | undefined };
 }
 
 export interface CiFailure {
@@ -69,7 +71,7 @@ Toolchains:
 - Language versions are managed by asdf. The versions this repo pins are installed before you start; if you need another, run \`asdf install <tool> <version>\` (e.g. python 3.12.7). Install project dependencies the way the repo does (uv sync, bundle install, pnpm install, ...).
 - If a check still can't run, report it as "not_run" with the reason. Never guess that code passes, and never leave checks for CI to run.${toolchainNote(context)}
 ${servicesNote(context)}
-
+${productionNote(context)}
 Open questions:
 - If something is ambiguous, pick the option you would recommend, carry on, and record it under "decisions". Set needsConfirmation when a human should confirm it afterwards.
 - Put follow-up work you noticed but did not do under "followups" with blocking: false.
@@ -87,6 +89,20 @@ function checksRule(context: PromptContext): string {
   return `- This repo declares its checks in .dispatcher/checks.yml, and CI runs the same ones. Before finishing, run these steps in order on your final commit and fix what fails, then report each one under "checks":
 ${steps.map((step) => `  - ${step.name}: \`${step.run}\``).join("\n")}
 - The dispatcher runs these steps itself before pushing; if any fails, nothing is pushed.`;
+}
+
+function productionNote(context: PromptContext): string {
+  const api = context.productionApi;
+  if (api === undefined) {
+    return `
+Production:
+- You can't see production. When a fix depends on production state (a setting, a secret, a record), say what you assumed under productionCheck (verified: false) instead of guessing silently.`;
+  }
+  return `
+Production (read-only):
+- This repo's production API is at ${api.baseUrl}. The environment variables PROD_API_URL and PROD_API_TOKEN give you read-only access, e.g. \`curl -H "Authorization: Bearer $PROD_API_TOKEN" "$PROD_API_URL/..."\`.
+- When a fix depends on production state (is a setting configured, does a record exist, what did a job write), check it there before inferring. Report what you checked under productionCheck.
+- Never write the token anywhere: not in files, commits, commands you leave in the repo, or your report. Never try to change production state.${api.notes ? `\n- About this API: ${api.notes.replaceAll("\n", " ")}` : ""}`;
 }
 
 function servicesNote(context: PromptContext): string {

@@ -135,6 +135,12 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
     help: "Post-merge follow-through per owner/repo: workflow, healthUrls, versionUrl, versionField, timeoutMin, errorWatchMin",
   },
   {
+    key: "prodApi.repos",
+    type: "json",
+    group: "Repos",
+    help: "Read-only production API per owner/repo: baseUrl, tokenEnv (a PROD_API_TOKEN_<NAME> variable holding a key with no write scope), notes",
+  },
+  {
     key: "repos",
     type: "list",
     group: "Repos",

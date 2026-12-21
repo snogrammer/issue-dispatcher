@@ -34,6 +34,7 @@ import { KeyedLock } from "./lock.js";
 import { orderCandidates, orderPullCandidates, priorityRank } from "./pickup.js";
 import { QuestionDesk } from "./questions.js";
 import { resolveRepos, type SkippedRepo, type WatchedRepo } from "./repos.js";
+import { prodAccess } from "../prod-api.js";
 import { describeChecks } from "../workspace/checks.js";
 
 /**
@@ -94,6 +95,8 @@ export interface EngineDeps {
   leaseRetryMs?: number;
   /** Extra work run at the end of every poll, e.g. resolving fixed Bugsink issues. */
   sweeps?: readonly (() => Promise<void>)[];
+  /** Where PROD_API_TOKEN_* keys are read from (default process.env). */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** What the engine is doing right now, for /status and /healthz. */
@@ -150,6 +153,7 @@ export class Engine {
   private ciBusy = false;
   private readonly log: Logger;
   private readonly now: () => Date;
+  private readonly env: NodeJS.ProcessEnv;
   private readonly newSessionId: () => string;
   private readonly lock = new KeyedLock();
   private readonly inFlight = new Map<string, InFlight>();
@@ -186,6 +190,7 @@ export class Engine {
     this.lifecycle = deps.lifecycle ?? basicLifecycle;
     this.log = deps.log ?? silentLogger;
     this.now = deps.now ?? (() => new Date());
+    this.env = deps.env ?? process.env;
     this.newSessionId = deps.newSessionId ?? randomUUID;
     this.questions = new QuestionDesk(deps.config, deps.gitea, this.log);
     this.governor = new Governor(deps.store, deps.config.rateLimit, this.now, this.log);
@@ -795,6 +800,9 @@ export class Engine {
         const baseline = await workspace.runChecks();
         if (baseline.kind !== "passed") baselineFailure = describeChecks(baseline);
       }
+      const prod = prodAccess(this.config, name, this.env);
+      if (prod !== undefined && "problem" in prod) log.warn("no production access", prod);
+      const access = prod !== undefined && "access" in prod ? prod.access : undefined;
       const prompt: PromptContext = {
         issue: {
           repo: name,
@@ -810,6 +818,14 @@ export class Engine {
         ...(contract.kind === "found"
           ? { checkSteps: contract.contract.steps.map(({ name, run }) => ({ name, run })) }
           : {}),
+        ...(access === undefined
+          ? {}
+          : {
+              productionApi: {
+                baseUrl: access.baseUrl,
+                notes: this.config.prodApi.repos[name]?.notes,
+              },
+            }),
       };
       if (baselineFailure !== undefined) throw new BaselineFailed(baselineFailure);
       log.info("run started", { model: route.model, effort: route.effort, resume });
@@ -821,7 +837,7 @@ export class Engine {
         systemPrompt: systemRules(prompt),
         route,
         ...(resume ? { resumeSessionId: sessionId } : { sessionId }),
-        env: toolchain.env,
+        env: { ...toolchain.env, ...access?.env },
         signal: run.controller.signal,
       });
     } catch (error) {

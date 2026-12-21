@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
 import { ENV_VARS } from "../config/env.js";
+import { isProdTokenVar } from "../prod-api.js";
 import type { Config, Phase, RouteSpec } from "../config/schema.js";
 import { checkReport, reportJsonSchema, type Report } from "./report.js";
 import {
@@ -130,10 +131,15 @@ export function buildArgs(
   return args;
 }
 
-/** The child's environment: everything except the dispatcher's secrets. */
+/**
+ * The child's environment: everything except the dispatcher's secrets and
+ * every repo's production key (a run gets its own repo's key separately).
+ */
 export function childEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const secrets = new Set(ENV_VARS.filter((v) => v.secret).map((v) => v.name));
-  return Object.fromEntries(Object.entries(base).filter(([name]) => !secrets.has(name)));
+  return Object.fromEntries(
+    Object.entries(base).filter(([name]) => !secrets.has(name) && !isProdTokenVar(name)),
+  );
 }
 
 export function runClaude(options: RunnerOptions, request: RunRequest): Promise<ClaudeRunResult> {

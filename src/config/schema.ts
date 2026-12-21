@@ -217,6 +217,27 @@ export const configSchema = z
           .default({}),
       })
       .prefault({}),
+    /**
+     * Read-only production APIs per repo (#88, src/prod-api.ts). The key comes
+     * from the named PROD_API_TOKEN_* variable, never from config.
+     */
+    prodApi: z
+      .strictObject({
+        repos: z
+          .record(
+            z.string().regex(REPO_PATTERN, "expected owner/repo"),
+            z.strictObject({
+              baseUrl: z.url({ protocol: /^https?$/ }),
+              tokenEnv: z
+                .string()
+                .regex(/^PROD_API_TOKEN_[A-Z0-9_]+$/, "expected a PROD_API_TOKEN_<NAME> variable"),
+              /** What the API offers, for Claude: endpoints, what to check first. */
+              notes: z.string().optional(),
+            }),
+          )
+          .default({}),
+      })
+      .prefault({}),
     bugsink: z
       .strictObject({
         url: z

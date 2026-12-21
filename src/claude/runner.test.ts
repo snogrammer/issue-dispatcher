@@ -254,6 +254,10 @@ describe("childEnv", () => {
       PATH: "/bin",
     });
   });
+
+  it("drops every repo's production key", () => {
+    expect(childEnv({ PROD_API_TOKEN_SHOP: "secret", PATH: "/bin" })).toEqual({ PATH: "/bin" });
+  });
 });
 
 describe("classify", () => {

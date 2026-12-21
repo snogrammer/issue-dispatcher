@@ -15,6 +15,20 @@ const CONTEXT: PromptContext = {
 };
 
 describe("systemRules", () => {
+  it("offers the production API only when one is configured, and asks for productionCheck", () => {
+    const without = systemRules(CONTEXT);
+    expect(without).toContain("You can't see production.");
+    expect(without).not.toContain("PROD_API_TOKEN");
+    const withApi = systemRules({
+      ...CONTEXT,
+      productionApi: { baseUrl: "https://shop.example.com/api" },
+    });
+    expect(withApi).toContain("production API is at https://shop.example.com/api");
+    expect(withApi).toContain("PROD_API_URL and PROD_API_TOKEN");
+    expect(withApi).toContain("Never write the token anywhere");
+    expect(withApi).toContain("productionCheck");
+  });
+
   it("states the auto-merge contract, no-push rule and question protocol", () => {
     const rules = systemRules(CONTEXT);
     expect(rules).toContain("merged automatically once CI passes");

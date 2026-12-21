@@ -88,6 +88,7 @@ export function report(issue: number, overrides: Partial<Report> = {}): Report {
     branches: [{ name: `claude/${String(issue)}-x`, title: "T", body: "B" }],
     decisions: [],
     followups: [],
+    productionCheck: { verified: false, what: "" },
     checks: [{ command: "pnpm test", result: "passed", note: "" }],
     ...overrides,
   };
@@ -203,7 +204,13 @@ export function setup(
     return ws;
   };
   let sessions = 0;
-  const make = (extra: { leaseRetryMs?: number; sweeps?: (() => Promise<void>)[] } = {}) =>
+  const make = (
+    extra: {
+      leaseRetryMs?: number;
+      sweeps?: (() => Promise<void>)[];
+      env?: NodeJS.ProcessEnv;
+    } = {},
+  ) =>
     new Engine({
       ...extra,
       config,

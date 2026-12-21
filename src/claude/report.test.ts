@@ -16,6 +16,7 @@ const REPORT: Report = {
     },
   ],
   followups: [{ title: "Later", body: "...", blocking: false, options: [] }],
+  productionCheck: { verified: false, what: "" },
   checks: [
     { command: "pnpm test", result: "passed", note: "" },
     { command: "pnpm lint", result: "not_run", note: "no eslint config" },
@@ -74,7 +75,15 @@ describe("reportJsonSchema", () => {
     expect(schema).toMatchObject({
       type: "object",
       additionalProperties: false,
-      required: ["outcome", "summary", "branches", "decisions", "followups", "checks"],
+      required: [
+        "outcome",
+        "summary",
+        "branches",
+        "decisions",
+        "followups",
+        "productionCheck",
+        "checks",
+      ],
     });
   });
 });
