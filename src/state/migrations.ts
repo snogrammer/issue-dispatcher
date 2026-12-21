@@ -143,4 +143,17 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX digest_item_pending ON digest_item (posted_at);
   `,
+  `
+  -- Per-project secrets from the dashboard (#102), encrypted; see src/secrets.ts.
+  CREATE TABLE secret (
+    repo       TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    origin     TEXT NOT NULL,
+    iv         BLOB NOT NULL,
+    tag        BLOB NOT NULL,
+    ciphertext BLOB NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (repo, name)
+  );
+  `,
 ];

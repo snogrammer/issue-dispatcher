@@ -6,6 +6,7 @@
 import { fill, h } from "../dom.js";
 import { api, giteaLink, giteaRepoUrl, hooks, session, toast, write } from "../api.js";
 import { fieldRow } from "../fields.js";
+import { when } from "../format.js";
 import { card, empty, pageHead, skeleton, table } from "../ui.js";
 import { projectTabs } from "./project.js";
 
@@ -16,7 +17,7 @@ const SECTIONS = {
   },
   prodApi: {
     title: "Production API",
-    help: "A read-only API Claude may use to check production state. Needs a base URL and a key with no write scope.",
+    help: "A read-only API Claude may use to check production state. Needs a base URL and a token with no write scope.",
   },
   routing: {
     title: "Routing",
@@ -146,6 +147,9 @@ export async function projectSettingsPage({ parts }) {
       [
         h("p", { class: "muted" }, section.off ? "Turned off for this repo." : help),
         section.off ? null : section.fields.map((spec) => fieldFor(name, spec)),
+        name === "prodApi" && project.secrets && !section.off
+          ? tokenField(repo, project.secrets, section.enabled)
+          : null,
       ],
       { action: sectionAction(name, section) },
     );
@@ -192,6 +196,72 @@ export async function projectSettingsPage({ parts }) {
   const checks = h("div", {}, skeleton(2));
   void loadChecks(repo, checks);
   return [head, form, h("div", { class: "setup" }, card("Checks", checks))];
+}
+
+/**
+ * The production API token: set or cleared on its own, apart from the form, and
+ * never shown. The server only says whether there is one.
+ */
+function tokenField(repo, initial, hasUrl) {
+  const path = `/api/projects/${repo}/secrets/prodApiToken`;
+  const control = h("div", { class: "control" });
+  const note = h("span", { class: "help" });
+  let secrets = initial;
+
+  const send = async (label, options) => {
+    try {
+      secrets = await write(label, path, options);
+      render();
+    } catch {
+      /* Already shown as a toast; keep what was typed. */
+    }
+  };
+  const button = (text, onclick, attrs = {}) =>
+    h("button", { type: "button", onclick, ...attrs }, text);
+
+  const edit = () => {
+    const input = h("input", {
+      type: "password",
+      autocomplete: "off",
+      "aria-label": "Production API token",
+      placeholder: "Paste the token",
+      // Enter would otherwise submit the settings form around it.
+      onkeydown: (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        void save();
+      },
+    });
+    const save = () => send("Token saved", { method: "PUT", body: { value: input.value.trim() } });
+    fill(control, input, button("Save token", save), button("Cancel", render, { class: "ghost" }));
+    input.focus();
+  };
+
+  function render() {
+    const { set, updatedAt, problem } = secrets.prodApiToken;
+    const blocked = secrets.reason ?? (hasUrl ? null : "save a base URL first");
+    note.textContent = [
+      "Stored encrypted and never shown again. Give it no write scope.",
+      problem ? `Not in use: ${problem}.` : blocked ? `Unavailable: ${blocked}.` : "",
+    ].join(" ");
+    fill(
+      control,
+      h("span", { class: `pill ${set && problem ? "warn" : ""}` }, set ? "set" : "not set"),
+      set ? h("span", { class: "muted" }, `changed ${when(updatedAt)}`) : null,
+      button(set ? "Replace" : "Set token", edit, { disabled: blocked !== null }),
+      set
+        ? button("Clear", () => send("Token cleared", { method: "DELETE" }), { class: "ghost" })
+        : null,
+    );
+  }
+  render();
+
+  return h(
+    "div",
+    { class: "field" },
+    h("div", { class: "meta" }, h("span", { class: "key plain" }, "Token"), note),
+    control,
+  );
 }
 
 async function loadChecks(repo, body) {

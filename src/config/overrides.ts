@@ -463,6 +463,10 @@ export class ConfigManager {
     return projectView(layers, this.overrides, live, repo);
   }
 
+  productionUrl(repo: string): string | undefined {
+    return this.options.live.prodApi.repos[repo]?.baseUrl;
+  }
+
   /** Change one project's settings; see `editProject` for the shape. */
   updateProject(repo: string, set: unknown, reset: readonly string[]): string[] {
     return this.patch(editProject(this.overrides, this.options.live, repo, set, reset));

@@ -5,6 +5,7 @@ import type { ConfigManager } from "../config/overrides.js";
 import type { Config } from "../config/schema.js";
 import { silentLogger, type LogBuffer, type Logger } from "../log.js";
 import type { StateStore } from "../state/store.js";
+import type { SecretStore } from "../secrets.js";
 import { LOGIN_DISABLED, type DashboardAuth } from "./auth.js";
 import type { Discovery } from "./discovery.js";
 import { handleProjectsApi } from "./projects-api.js";
@@ -40,6 +41,7 @@ export interface ApiDeps {
   configManager?: ConfigManager | undefined;
   control?: DashboardControl | undefined;
   discovery?: Discovery | undefined;
+  secrets?: SecretStore | undefined;
   logs?: LogBuffer | undefined;
   log?: Logger | undefined;
   now?: (() => Date) | undefined;
@@ -70,6 +72,7 @@ export const API_ENDPOINTS = [
   "/api/projects/:owner/:repo/watch",
   "/api/projects/:owner/:repo/settings",
   "/api/projects/:owner/:repo/checks",
+  "/api/projects/:owner/:repo/secrets/:name",
   "/api/bugsink/projects/:id",
   ...ACTIONS.map((action) => `/api/actions/${action}`),
   "/api/logs",

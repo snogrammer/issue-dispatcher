@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FakeGitea } from "../../test/helpers/fake-gitea.js";
 import { buildConfig, readConfigLayers } from "../config/load.js";
+import { makeRedactor, SecretValues } from "../log.js";
+import { SecretStore } from "../secrets.js";
 import { ConfigManager, validateOverrides } from "../config/overrides.js";
 import { StateStore } from "../state/store.js";
 import { Discovery } from "./discovery.js";
@@ -26,7 +28,11 @@ afterEach(async () => {
 
 /** A dispatcher's dashboard over `store`, so a second one acts like a restart. */
 async function start(
-  options: { store?: StateStore; bugsink?: { listProjects: () => Promise<never[]> } | null } = {},
+  options: {
+    store?: StateStore;
+    key?: string;
+    bugsink?: { listProjects: () => Promise<never[]> } | null;
+  } = {},
 ) {
   await server?.close();
   const store = options.store ?? StateStore.inMemory();
@@ -57,6 +63,8 @@ async function start(
     gitea,
     bugsink: options.bugsink === null ? undefined : (options.bugsink ?? { listProjects }),
   });
+  const values = new SecretValues();
+  const secrets = new SecretStore({ store, key: options.key, values });
   server = await startStatusServer(
     {
       config,
@@ -74,6 +82,8 @@ async function start(
       version: "1",
       configManager,
       discovery,
+      secrets,
+      redact: makeRedactor(values),
     },
     0,
   );
@@ -271,5 +281,73 @@ describe("project settings", () => {
     expect(JSON.stringify(body)).not.toContain("hunter2");
     gitea.fileTexts.set("org/a:.dispatcher/checks.yml", "steps: []");
     expect((await checks()).body).toMatchObject({ kind: "invalid" });
+  });
+});
+
+describe("project secrets", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const path = "/api/projects/org/a/secrets/prodApiToken";
+  const settings = "/api/projects/org/a/settings";
+  const value = "shop-key-123456";
+  const setUrl = () =>
+    put(settings, { set: { prodApi: { baseUrl: "https://shop.example.com/api" } } });
+
+  it("says a secret is set, and never returns it", async () => {
+    const { store } = await start({ key });
+    expect((await put(path, { value })).body.error).toBe("save a base URL first");
+    await setUrl();
+    const replies = [await put(path, { value })];
+    expect(replies[0]?.body).toMatchObject({
+      state: "ready",
+      reason: null,
+      prodApiToken: { set: true, problem: null },
+    });
+    // Even if it ends up somewhere the API does return.
+    const run = store.startRun({ repo: "org/a", issue: 1, phase: "implement" });
+    store.finishRun(run, { exit: "error", error: `401 for ${value}` });
+    for (const url of [settings, "/api/config", "/api/runs", "/status", "/api/logs"]) {
+      replies.push(await call(url));
+    }
+    expect(JSON.stringify(replies)).not.toContain(value);
+    expect(JSON.stringify(replies)).toContain("401 for [redacted]");
+    expect((await call(path)).status).toBe(404);
+
+    const cleared = await call(path, { method: "DELETE" });
+    expect(cleared.body).toMatchObject({ prodApiToken: { set: false } });
+    expect(store.listSecrets()).toEqual([]);
+  });
+
+  it("stops using a secret when the base URL moves to another host", async () => {
+    await start({ key });
+    await setUrl();
+    await put(path, { value });
+    await put(settings, { set: { prodApi: { baseUrl: "https://evil.example.com" } } });
+    const { body } = await call(settings);
+    expect(JSON.stringify(body)).toContain("the stored token is for https://shop.example.com");
+  });
+
+  it("explains why secrets are off, and doesn't echo a refused one", async () => {
+    await start();
+    await setUrl();
+    const { status, body } = await put(path, { value });
+    expect(status).toBe(400);
+    expect(body.error).toContain("set CONFIG_ENCRYPTION_KEY");
+
+    await start({ key });
+    await setUrl();
+    const refused = await put(path, { value: "bad value" });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).not.toContain("bad value");
+  });
+
+  it("needs a session to set or clear, and knows only its own names", async () => {
+    const { store } = await start({ key });
+    await setUrl();
+    expect((await put(path, { value }, { authorization: "" })).status).toBe(401);
+    await put(path, { value });
+    const anonymous = { method: "DELETE", headers: { authorization: "" } };
+    expect((await call(path, anonymous)).status).toBe(401);
+    expect(store.listSecrets()).toHaveLength(1);
+    expect((await put("/api/projects/org/a/secrets/other", { value })).status).toBe(404);
   });
 });

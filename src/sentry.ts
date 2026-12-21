@@ -1,7 +1,7 @@
 import os from "node:os";
 
 import type { Config } from "./config/schema.js";
-import { makeRedactor, type Fields, type Level } from "./log.js";
+import { makeRedactor, type Fields, type Level, type SecretSource } from "./log.js";
 
 /**
  * Optional error reporting to Sentry, switched on by SENTRY_DSN. Several
@@ -38,7 +38,7 @@ export interface SentryIdentity {
   version: string;
   commit: string;
   /** Values scrubbed from events, as for the logger. */
-  secrets: readonly (string | undefined)[];
+  secrets: SecretSource;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -67,7 +67,9 @@ export async function initSentry(
   if (dsn === undefined) return undefined;
   const sentry = await load();
   const env = identity.env ?? process.env;
-  const redact = makeRedactor([...identity.secrets, dsn]);
+  const redactSecrets = makeRedactor(identity.secrets);
+  const redactDsn = makeRedactor([dsn]);
+  const redact = (text: string) => redactDsn(redactSecrets(text));
   const scrub = <T>(value: T): T => JSON.parse(redact(JSON.stringify(value))) as T;
   const commit = identity.commit === "unknown" ? undefined : identity.commit;
 

@@ -37,6 +37,7 @@ import { QuestionDesk } from "./questions.js";
 import { updateStatus, type Stage, type TimelineEntry } from "./status-comment.js";
 import { resolveRepos, type SkippedRepo, type WatchedRepo } from "./repos.js";
 import { prodAccess } from "../prod-api.js";
+import type { SecretStore } from "../secrets.js";
 import { describeChecks } from "../workspace/checks.js";
 
 /**
@@ -100,6 +101,8 @@ export interface EngineDeps {
   sweeps?: readonly (() => Promise<void>)[];
   /** Where PROD_API_TOKEN_* keys are read from (default process.env). */
   env?: NodeJS.ProcessEnv;
+  /** Keys entered in the dashboard; they win over env's. */
+  secrets?: Pick<SecretStore, "lookup"> | undefined;
 }
 
 /** What the engine is doing right now, for /status and /healthz. */
@@ -823,7 +826,7 @@ export class Engine {
         const baseline = await workspace.runChecks();
         if (baseline.kind !== "passed") baselineFailure = describeChecks(baseline);
       }
-      const prod = prodAccess(this.config, name, this.env);
+      const prod = prodAccess(this.config, name, this.env, this.deps.secrets);
       if (prod !== undefined && "problem" in prod) log.warn("no production access", prod);
       const access = prod !== undefined && "access" in prod ? prod.access : undefined;
       const prompt: PromptContext = {
