@@ -7,7 +7,15 @@ import { silentLogger, type Logger } from "../log.js";
 import type { StateStore } from "../state/store.js";
 import type { DashboardAuth } from "./auth.js";
 import type { Discovery } from "./discovery.js";
-import { HttpError, isObject, ok, readJson, requireWrite, type Reply } from "./request.js";
+import {
+  HttpError,
+  isObject,
+  ok,
+  readJson,
+  requireWrite,
+  stringList,
+  type Reply,
+} from "./request.js";
 
 /**
  * Setting projects up from the dashboard (#102): the repos and Bugsink
@@ -55,6 +63,37 @@ export async function handleProjectsApi(
     const changed = edit(() => manager.setWatched(watch, watched));
     log.info("repo watch changed from the dashboard", { dashboard: true, repo: watch, watched });
     return ok({ changed, repo: watch, ...manager.watchState(watch) });
+  }
+
+  const settings = /^\/api\/projects\/([\w.-]+\/[\w.-]+)\/settings$/.exec(path)?.[1];
+  if (settings !== undefined && method === "GET") {
+    return ok(managerOf(deps).project(settings));
+  }
+  if (settings !== undefined && method === "PUT") {
+    requireWrite(deps, request);
+    const body = await readJson(request);
+    const input = isObject(body) ? body : {};
+    const manager = managerOf(deps);
+    const changed = edit(() =>
+      manager.updateProject(settings, input.set ?? {}, stringList(input.reset)),
+    );
+    log.info("project settings changed from the dashboard", {
+      dashboard: true,
+      repo: settings,
+      changed,
+    });
+    return ok({ changed, project: manager.project(settings) });
+  }
+
+  const checks = /^\/api\/projects\/([\w.-]+\/[\w.-]+)\/checks$/.exec(path)?.[1];
+  if (checks !== undefined && method === "GET") {
+    const { discovery } = deps;
+    if (discovery === undefined) throw new HttpError(404, "check contracts are not available");
+    const load = await upstream("Gitea", () => discovery.checks(checks));
+    if (load.kind !== "found") return ok(load);
+    // Not its `env`: a repo may have put values there that don't belong on a page.
+    const { steps, toolchain, services } = load.contract;
+    return ok({ kind: "found", steps, toolchain, services: Object.keys(services) });
   }
 
   const project = /^\/api\/bugsink\/projects\/(\d+)$/.exec(path)?.[1];
@@ -129,7 +168,7 @@ async function upstream<T>(name: string, load: () => Promise<T>): Promise<T> {
     return await load();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new HttpError(502, `couldn't list from ${name}: ${detail}`);
+    throw new HttpError(502, `couldn't read from ${name}: ${detail}`);
   }
 }
 

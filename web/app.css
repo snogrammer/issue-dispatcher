@@ -2124,6 +2124,17 @@
     font-family: var(--mono);
     font-weight: 600;
   }
+  .field .key.plain {
+    font-family: inherit;
+  }
+  .field textarea.short {
+    min-height: 64px;
+  }
+  .sub-head {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
   .field .help {
     color: var(--muted);
     font-size: 12px;

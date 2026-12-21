@@ -10,6 +10,7 @@ import { skeleton } from "./ui.js";
 import { overviewPage, overviewSkeleton } from "./pages/overview.js";
 import { projectsPage } from "./pages/projects.js";
 import { projectPage } from "./pages/project.js";
+import { projectSettingsPage } from "./pages/project-settings.js";
 import { activityPage } from "./pages/activity.js";
 import { workPage, workDetailPage } from "./pages/work.js";
 import { runsPage } from "./pages/runs.js";
@@ -40,6 +41,9 @@ function resolve(parts) {
     case "overview":
       return { nav: "overview", render: overviewPage, live: true, loading: overviewSkeleton };
     case "projects":
+      // Not live: a refresh would throw away unsaved edits.
+      if (parts.length === 4 && parts[3] === "settings")
+        return { nav: "projects", render: projectSettingsPage, live: false };
       return parts.length >= 3
         ? { nav: "projects", render: projectPage, live: true }
         : { nav: "projects", render: projectsPage, live: true };
@@ -78,7 +82,7 @@ export async function route() {
   const { parts, query } = parseHash();
   const page = resolve(parts);
   const ctx = { parts, query };
-  const pageKey = `${page.nav}:${parts.slice(0, 3).join("/")}`;
+  const pageKey = `${page.nav}:${parts.slice(0, 4).join("/")}`;
   const samePage = pageKey === lastPage;
   lastPage = pageKey;
 
