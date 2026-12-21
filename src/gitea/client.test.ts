@@ -24,6 +24,7 @@ const CASES: Case[] = [
   ["current user", (g) => g.getCurrentUser(), "GET", "/user"],
   ["repo", (g) => g.getRepo(repo), "GET", "/repos/org/repo"],
   ["user repos", (g) => g.listUserRepos("me"), "GET", `/users/me/repos?${PAGE}`],
+  ["accessible repos", (g) => g.listAccessibleRepos(), "GET", `/user/repos?${PAGE}`],
   ["org repos", (g) => g.listOrgRepos("org"), "GET", `/orgs/org/repos?${PAGE}`],
   [
     "assigned open issues with labels",

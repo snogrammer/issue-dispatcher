@@ -3,8 +3,8 @@ import { parseRepo, type GiteaClient } from "../gitea/client.js";
 import type { MergeStyle, RepoRef, Repository } from "../gitea/types.js";
 
 /**
- * The concrete repos to watch: every repo listed in REPOS plus every repo in
- * the ORGS, minus archived and empty ones (nothing to work on) and ones with
+ * The concrete repos to watch: every repo listed in REPOS, switched on from
+ * the dashboard, or in one of the ORGS, minus archived and empty ones (nothing to work on) and ones with
  * issues turned off (nothing to be assigned).
  */
 
@@ -31,13 +31,13 @@ export interface ResolvedRepos {
 export type RepoClient = Pick<GiteaClient, "getRepo" | "listOrgRepos" | "listUserRepos">;
 
 export async function resolveRepos(
-  config: Pick<Config, "repos" | "orgs" | "mergeStyle">,
+  config: Pick<Config, "repos" | "orgs" | "watchedRepos" | "mergeStyle">,
   client: RepoClient,
 ): Promise<ResolvedRepos> {
   const found = new Map<string, Repository>();
   const skipped: ResolvedRepos["skipped"] = [];
 
-  for (const name of config.repos) {
+  for (const name of new Set([...config.repos, ...config.watchedRepos])) {
     if (name.endsWith("/*")) {
       const owner = name.slice(0, -2);
       try {
@@ -68,10 +68,9 @@ export async function resolveRepos(
   const repos: WatchedRepo[] = [];
   for (const repo of found.values()) {
     const ref = { owner: repo.owner.login, name: repo.name };
-    if (repo.archived) skipped.push({ name: repo.full_name, reason: "archived", ref });
-    else if (repo.empty) skipped.push({ name: repo.full_name, reason: "empty", ref });
-    else if (repo.has_issues === false) {
-      skipped.push({ name: repo.full_name, reason: "issues disabled", ref });
+    const reason = skipReason(repo);
+    if (reason !== undefined) {
+      skipped.push({ name: repo.full_name, reason, ref });
     } else {
       repos.push({
         ref,
@@ -83,6 +82,14 @@ export async function resolveRepos(
   }
   repos.sort((a, b) => a.fullName.localeCompare(b.fullName));
   return { repos, skipped };
+}
+
+/** Why the dispatcher can't work on a repo, or undefined if it can. */
+export function skipReason(repo: Repository): string | undefined {
+  if (repo.archived) return "archived";
+  if (repo.empty) return "empty";
+  if (repo.has_issues === false) return "issues disabled";
+  return undefined;
 }
 
 /** An owner is an org or a plain user; Gitea has a separate endpoint for each. */

@@ -1,12 +1,13 @@
 // Projects: one card per watched repo with what it's holding, what's waiting,
 // what it cost and how its runs went.
 
-import { h, keyed } from "../dom.js";
+import { fillFrom, h, keyed } from "../dom.js";
 import { icon } from "../icons.js";
 import { api, fetchStatus, giteaLink, giteaRepoUrl, workLink } from "../api.js";
 import { outcomeBar } from "../charts.js";
 import { pct, plural, runCount, shortAgo, successRate, usd } from "../format.js";
 import { empty, pageHead, pill, segmented } from "../ui.js";
+import { projectSetup } from "./project-setup.js";
 
 function byRepo(status, stats) {
   const map = new Map(stats.map((s) => [s.repo, s]));
@@ -23,7 +24,7 @@ function byRepo(status, stats) {
 export function projectRows(status, stats) {
   const rows = byRepo(status, stats);
   if (rows.length === 0)
-    return empty("No repos found yet.", "Set REPOS or ORGS, or give the bot access to a repo.");
+    return empty("No repos watched yet.", "Switch some on from the Projects page.");
   return h(
     "ul",
     { class: "proj-rows" },
@@ -120,16 +121,45 @@ function projectCard(p) {
   );
 }
 
+/** Repos selected for watching that can't be, and why. */
+const skippedList = (list) => [
+  h("h2", {}, "Not watching"),
+  h(
+    "ul",
+    {},
+    list.map((skip) =>
+      h(
+        "li",
+        {},
+        h("span", { class: "mono" }, skip.name),
+        h("span", { class: "muted" }, skip.reason),
+      ),
+    ),
+  ),
+];
+
 export async function projectsPage({ query }) {
   const days = Number(query.get("days") ?? 7);
   const [status, data] = await Promise.all([fetchStatus(), api(`/api/projects?days=${days}`)]);
-  const rows = byRepo(status, data.repos);
-  const skipped = status.skippedRepos ?? [];
   const grid = h("div", { class: "proj-grid" });
+  const none = empty("No repos watched yet.", "Switch on Watch for a repo below.");
+  const count = h("span", { class: "count-badge" });
+  const skipped = h("section", { class: "skipped" });
+  // Patch cards in place, so a live card's current keeps flowing.
+  const update = (s, d) => {
+    const rows = byRepo(s, d.repos);
+    keyed(grid, rows, (r) => r.repo, projectCard);
+    none.hidden = rows.length > 0;
+    count.textContent = plural(rows.length, "repo");
+    const list = s.skippedRepos ?? [];
+    skipped.hidden = list.length === 0;
+    fillFrom(skipped, list, skippedList);
+  };
+  update(status, data);
   return {
     nodes: [
       pageHead("Projects", {
-        extra: [h("span", { class: "count-badge" }, plural(rows.length, "repo"))],
+        extra: [count],
         actions: [
           segmented(
             "Period",
@@ -139,36 +169,17 @@ export async function projectsPage({ query }) {
         ],
         sub: `What each watched repo is holding now, and its runs over the last ${days} days.`,
       }),
-      rows.length
-        ? keyed(grid, rows, (r) => r.repo, projectCard)
-        : empty("No repos found yet.", "Set REPOS or ORGS, or give the bot access to a repo."),
-      skipped.length
-        ? h(
-            "section",
-            { class: "skipped" },
-            h("h2", {}, "Not watching"),
-            h(
-              "ul",
-              {},
-              skipped.map((skip) =>
-                h(
-                  "li",
-                  {},
-                  h("span", { class: "mono" }, skip.name),
-                  h("span", { class: "muted" }, skip.reason),
-                ),
-              ),
-            ),
-          )
-        : null,
+      grid,
+      none,
+      skipped,
+      projectSetup(),
     ],
-    // Patch cards in place, so a live card's current keeps flowing.
     refresh: async () => {
       const [s, d] = await Promise.all([
         fetchStatus(),
         api(`/api/projects?days=${days}`).catch(() => data),
       ]);
-      keyed(grid, byRepo(s, d.repos), (r) => r.repo, projectCard);
+      update(s, d);
     },
   };
 }

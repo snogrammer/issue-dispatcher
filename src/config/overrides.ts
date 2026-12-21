@@ -30,6 +30,11 @@ export interface EditableKey {
   max?: number;
   /** Can be cleared (null) to fall back to its default. */
   nullable?: true;
+  /**
+   * Edited from the Projects page, not the Config page: left out of the config
+   * view, and kept when a saved override document doesn't mention it.
+   */
+  managed?: true;
 }
 
 const MERGE_STYLES = ["merge", "rebase", "rebase-merge", "squash", "fast-forward-only"] as const;
@@ -156,6 +161,20 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
   },
   { key: "orgs", type: "list", group: "Repos", help: "Orgs whose repos are discovered" },
   {
+    key: "watchedRepos",
+    type: "list",
+    group: "Repos",
+    managed: true,
+    help: "Repos switched on from the Projects page",
+  },
+  {
+    key: "bugsink.projectMap",
+    type: "json",
+    group: "Bugsink",
+    managed: true,
+    help: "Bugsink project id to owner/repo, from the Projects page",
+  },
+  {
     key: "bugsink.enabled",
     type: "bool",
     group: "Bugsink",
@@ -178,6 +197,11 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
 ];
 
 const EDITABLE = new Map(EDITABLE_KEYS.map((entry) => [entry.key, entry]));
+
+const isManaged = (key: string) => EDITABLE.get(key)?.managed === true;
+
+/** Computed from editable keys rather than set directly, so applied to the live config with them. */
+const DERIVED_KEYS = ["bugsink.projects"];
 
 export function isEditable(key: string): boolean {
   return EDITABLE.has(key);
@@ -222,7 +246,7 @@ export function sourceOf(layers: ConfigLayers, overrides: Overrides, key: string
  */
 export function applyConfig(live: Config, next: Config): string[] {
   const changed: string[] = [];
-  for (const { key } of EDITABLE_KEYS) {
+  for (const key of [...EDITABLE_KEYS.map((entry) => entry.key), ...DERIVED_KEYS]) {
     const path = key.split(".");
     const before = getAt(live, path);
     const after = getAt(next, path);
@@ -268,6 +292,24 @@ export interface ConfigManagerOptions {
   onChange?: (changed: string[]) => void;
 }
 
+export interface WatchState {
+  watched: boolean;
+  /** Set by env, the file or an org entry, so the toggle can't change it. */
+  pinned: boolean;
+  source: Source | null;
+  /** The config key that selects the repo. */
+  key: "repos" | "orgs" | "watchedRepos" | null;
+}
+
+export interface BugsinkMapping {
+  repo: string;
+  pinned: boolean;
+  source: Source;
+}
+
+const unmanaged = (overrides: Overrides): Overrides =>
+  Object.fromEntries(Object.entries(overrides).filter(([key]) => !isManaged(key)));
+
 /** Owns the dashboard overrides: shows where each value comes from, validates and applies edits. */
 export class ConfigManager {
   private overrides: Overrides;
@@ -280,7 +322,7 @@ export class ConfigManager {
     const { layers, live } = this.options;
     const tree = live as unknown as Tree;
     const envFor = (key: string) => ENV_VARS.find((v) => v.path.join(".") === key)?.name;
-    const editable = EDITABLE_KEYS.map((entry) => {
+    const editable = EDITABLE_KEYS.filter((entry) => !entry.managed).map((entry) => {
       const env = envFor(entry.key);
       return {
         ...entry,
@@ -290,7 +332,10 @@ export class ConfigManager {
       };
     });
     const readOnly = ENV_VARS.filter(
-      (v) => !EDITABLE.has(v.path.join(".")) && v.path[0] !== "routing",
+      ({ path }) =>
+        !EDITABLE.has(path.join(".")) &&
+        !DERIVED_KEYS.includes(path.join(".")) &&
+        path[0] !== "routing",
     ).map((v) => {
       const key = v.path.join(".");
       const value = getAt(tree, v.path);
@@ -306,16 +351,129 @@ export class ConfigManager {
       configFile: layers.configFile ?? null,
       editable,
       readOnly,
-      overrides: structuredClone(this.overrides),
+      overrides: structuredClone(unmanaged(this.overrides)),
     };
   }
 
   /**
-   * Replace the override document. Nothing is saved or applied unless the
-   * resulting config is valid. Returns the keys whose effective value changed.
+   * Replace the override document, except managed keys it doesn't mention.
+   * Nothing is saved or applied unless the resulting config is valid. Returns
+   * the keys whose effective value changed.
    */
   update(input: unknown): string[] {
-    const overrides = validateOverrides(input);
+    const kept = Object.entries(this.overrides).filter(([key]) => isManaged(key));
+    return this.commit({ ...Object.fromEntries(kept), ...validateOverrides(input) });
+  }
+
+  /**
+   * Change some overrides and leave the rest alone, so a page loaded before
+   * someone else's save can't undo it. `reset` drops overrides, going back to
+   * env, the file or the default.
+   */
+  patch(set: unknown, reset: readonly string[] = []): string[] {
+    const next = { ...this.overrides, ...validateOverrides(set) };
+    for (const key of reset) Reflect.deleteProperty(next, key);
+    return this.commit(next);
+  }
+
+  // --- Watched repos --------------------------------------------------------
+
+  /** Whether a repo is selected for watching, by what, and whether the toggle may change it. */
+  watchState(repo: string): WatchState {
+    const { live } = this.options;
+    const name = repo.toLowerCase();
+    const owner = name.split("/")[0] ?? "";
+    const listed = (names: readonly string[], want: string) =>
+      names.some((entry) => entry.toLowerCase() === want);
+
+    if (listed(live.orgs, owner)) {
+      return { watched: true, pinned: true, source: this.source("orgs"), key: "orgs" };
+    }
+    if (listed(live.repos, `${owner}/*`)) {
+      return { watched: true, pinned: true, source: this.source("repos"), key: "repos" };
+    }
+    if (listed(live.repos, name)) {
+      const source = this.source("repos");
+      return { watched: true, pinned: source !== "dashboard", source, key: "repos" };
+    }
+    if (listed(live.watchedRepos, name)) {
+      return {
+        watched: true,
+        pinned: false,
+        source: this.source("watchedRepos"),
+        key: "watchedRepos",
+      };
+    }
+    return { watched: false, pinned: false, source: null, key: null };
+  }
+
+  /** Every repo named one by one (not through an org), so ones the token can't see still show. */
+  namedRepos(): string[] {
+    const { repos, watchedRepos } = this.options.live;
+    return [...repos.filter((name) => !name.endsWith("/*")), ...watchedRepos];
+  }
+
+  setWatched(repo: string, on: boolean): string[] {
+    const state = this.watchState(repo);
+    if (state.pinned) {
+      throw new ConfigError(
+        state.source === "dashboard"
+          ? `${repo} is watched through ${state.key ?? "repos"} on the Config page; change it there`
+          : `${repo} is watched through ${state.key === "orgs" ? "ORGS" : "REPOS"} (${state.source ?? "env"}); change it there`,
+      );
+    }
+    if (state.watched === on) return [];
+    const { live } = this.options;
+    if (on) return this.patch({ watchedRepos: [...live.watchedRepos, repo] });
+    const without = (names: readonly string[]) =>
+      names.filter((entry) => entry.toLowerCase() !== repo.toLowerCase());
+    return this.patch({
+      watchedRepos: without(live.watchedRepos),
+      // A repo list saved on the Config page before the toggles existed.
+      ...(Object.hasOwn(this.overrides, "repos") ? { repos: without(live.repos) } : {}),
+    });
+  }
+
+  // --- Bugsink mapping ------------------------------------------------------
+
+  /** The repo each mapped Bugsink project goes to, and where that was set. */
+  bugsinkMapping(): Record<string, BugsinkMapping> {
+    const { layers, live } = this.options;
+    const { projects, projectMap } = live.bugsink;
+    const fixed = this.fixedBugsinkIds();
+    return Object.fromEntries(
+      Object.entries(projects).map(([id, repo]) => {
+        const pinned = fixed.has(id) || !Object.hasOwn(projectMap, id);
+        return [
+          id,
+          { repo, pinned, source: pinned ? sourceOf(layers, {}, "bugsink.projects") : "dashboard" },
+        ];
+      }),
+    );
+  }
+
+  /** Map a Bugsink project to a repo, or unmap it with null. */
+  mapBugsinkProject(id: string, repo: string | null): string[] {
+    if (this.fixedBugsinkIds().has(id)) {
+      throw new ConfigError(`Bugsink project ${id} is mapped by BUGSINK_PROJECTS; change it there`);
+    }
+    const next = { ...this.options.live.bugsink.projectMap };
+    if (repo === null) Reflect.deleteProperty(next, id);
+    else next[id] = repo;
+    return this.patch({ "bugsink.projectMap": next });
+  }
+
+  /** Ids mapped by env or the file, which the dashboard can't change. */
+  private fixedBugsinkIds(): Set<string> {
+    const base = buildConfig(this.options.layers, { "bugsink.projectMap": {} });
+    return new Set(Object.keys(base.bugsink.projects));
+  }
+
+  private source(key: string): Source {
+    return sourceOf(this.options.layers, this.overrides, key);
+  }
+
+  private commit(overrides: Overrides): string[] {
     const next = buildConfig(this.options.layers, overrides);
     this.options.save(overrides);
     this.overrides = structuredClone(overrides);

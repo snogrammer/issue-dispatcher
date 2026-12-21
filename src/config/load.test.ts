@@ -162,10 +162,10 @@ describe("loadConfig from env", () => {
     expect(loadError({ ...REQUIRED_ENV, POLL_INTERVAL_S: "1" })).toContain("POLL_INTERVAL_S");
   });
 
-  it("requires at least one repo or org", () => {
+  it("starts with no repos, so they can be switched on from the dashboard", () => {
     const env: Record<string, string> = { ...REQUIRED_ENV };
     delete env.REPOS;
-    expect(loadError(env)).toContain("at least one repo");
+    expect(load(env)).toMatchObject({ repos: [], orgs: [], watchedRepos: [] });
     expect(load({ ...env, ORGS: "org" }).orgs).toEqual(["org"]);
   });
 

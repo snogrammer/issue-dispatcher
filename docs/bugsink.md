@@ -24,13 +24,15 @@ comes back a second time, auto-fix for that issue is frozen and handed to
    BUGSINK_URL=https://bugsink.example.com
    BUGSINK_API_TOKEN=...
    BUGSINK_WEBHOOK_SECRET=<the hex string>
-   # <bugsink project id>=owner/repo, comma-separated
+   # Optional: <bugsink project id>=owner/repo, comma-separated
    BUGSINK_PROJECTS=5=VibeCo/claude-dispatcher,4=VibeCo/moonext
    ```
 
-   The project ID is the number in the project's URL
+   Then pick each project's repo on the dashboard's
+   [Projects page](dashboard.md#projects). `BUGSINK_PROJECTS` does the same from
+   env and wins for a project in both. The project ID is the number in the project's URL
    (`/projects/<id>/…`), or `id` in `GET /api/canonical/0/projects/`. The
-   repos don't have to be in `REPOS`/`ORGS`, but the bot only works issues in
+   repos in it don't have to be watched, but the bot only works issues in
    repos it watches.
 
 3. For each project, add an alert in Bugsink: **Project → Alerts → Add

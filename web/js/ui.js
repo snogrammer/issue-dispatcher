@@ -42,6 +42,16 @@ export function card(title, body, { action, cls = "" } = {}) {
   );
 }
 
+/** Where a config value comes from: default, file, env or dashboard. */
+export function sourceBadge(source) {
+  const labels = { dashboard: "dashboard", env: "env", file: "file", default: "default" };
+  return h(
+    "span",
+    { class: `source ${source}`, title: `Value comes from: ${source}` },
+    labels[source] ?? source,
+  );
+}
+
 /** "See all →" style link for a card head. */
 export const moreLink = (href, text) =>
   h("a", { class: "more", href }, text, icon("arrow", { size: 14 }));

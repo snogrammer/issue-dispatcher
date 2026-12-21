@@ -18,6 +18,7 @@ import { prLifecycle } from "./engine/pr-lifecycle.js";
 import { ensureWritableDir } from "./fs.js";
 import { GiteaClient } from "./gitea/client.js";
 import { GiteaError } from "./gitea/http.js";
+import { Discovery } from "./http/discovery.js";
 import { startStatusServer } from "./http/server.js";
 import { createLogger, LogBuffer, makeRedactor, type Logger } from "./log.js";
 import { prodTokenValues } from "./prod-api.js";
@@ -38,6 +39,8 @@ export interface App {
   store: StateStore;
   /** Bugsink alert intake; undefined unless BUGSINK_URL, _API_TOKEN and _WEBHOOK_SECRET are set. */
   bugsink: BugsinkDesk | undefined;
+  /** Lists what the bot's tokens can see, for the Projects page. */
+  discovery: Discovery;
   stop(): Promise<void>;
 }
 
@@ -97,6 +100,7 @@ export function createApp(
     engine,
     store,
     bugsink,
+    discovery: new Discovery({ gitea, bugsink: bugsinkClient }),
     async stop() {
       await engine.stop();
       store.close();
@@ -190,6 +194,7 @@ async function start(
           commit: run.commit,
           configManager,
           control: app.engine,
+          discovery: app.discovery,
           logs,
           log,
           bugsink: app.bugsink,
@@ -235,6 +240,9 @@ async function start(
       enabled: config.bugsink.enabled,
       projects: config.bugsink.projects,
     });
+  }
+  if (config.repos.length + config.orgs.length + config.watchedRepos.length === 0) {
+    log.warn("no repos to watch: switch some on from the Projects page, or set REPOS or ORGS");
   }
   log.info("watching repos", { repos: app.engine.watchedRepos().map((repo) => repo.fullName) });
   return app;

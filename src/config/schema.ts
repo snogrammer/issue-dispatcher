@@ -104,6 +104,8 @@ export const configSchema = z
       .array(z.string().regex(REPO_OR_OWNER_PATTERN, "expected owner/repo or owner/*"))
       .default([]),
     orgs: z.array(z.string().regex(NAME_PATTERN)).default([]),
+    /** Repos switched on from the dashboard's Projects page, on top of `repos` and `orgs` (#102). */
+    watchedRepos: z.array(z.string().regex(REPO_PATTERN, "expected owner/repo")).default([]),
     labelPrefix: z
       .string()
       .regex(/^[a-z0-9][a-z0-9-]*$/i)
@@ -265,6 +267,16 @@ export const configSchema = z
               }),
           )
           .default({}),
+        /**
+         * The same mapping as set on the dashboard's Projects page (#102).
+         * Merged under `projects`, so BUGSINK_PROJECTS wins for an id in both.
+         */
+        projectMap: z
+          .record(
+            z.string().regex(/^\d+$/, "expected a Bugsink project id"),
+            z.string().regex(REPO_PATTERN, "expected owner/repo"),
+          )
+          .default({}),
         /** Global switch: off, alerts are acknowledged and ignored. */
         enabled: z.boolean().default(true),
         /** Regressions after a bot fix that get another attempt before the issue is frozen. */
@@ -294,12 +306,12 @@ export const configSchema = z
       })
       .prefault({}),
   })
-  .refine((config) => config.repos.length + config.orgs.length > 0, {
-    message: "set at least one repo (REPOS) or org (ORGS) to watch",
-    path: ["repos"],
-  })
   .transform((config) => ({
     ...config,
+    bugsink: {
+      ...config.bugsink,
+      projects: { ...config.bugsink.projectMap, ...config.bugsink.projects },
+    },
     gitea: { ...config.gitea, publicUrl: config.gitea.publicUrl ?? config.gitea.url },
     git: {
       userName: config.git.userName ?? config.gitea.botUsername,

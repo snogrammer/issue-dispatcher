@@ -863,6 +863,42 @@ describe("restarts", () => {
   });
 });
 
+describe("watching from the dashboard", () => {
+  it("starts with no repos and picks one up on the next poll", async () => {
+    const { gitea, engine, runner, config } = setup({ REPOS: "" });
+    gitea.addIssue(A, { number: 1 });
+    await cycle(engine);
+    expect(engine.snapshot().repos).toEqual([]);
+
+    config.watchedRepos = [A];
+    engine.configChanged(["watchedRepos"]);
+    await cycle(engine);
+    expect(engine.snapshot().repos).toEqual([A]);
+    expect(runner.requests).toHaveLength(1);
+
+    config.watchedRepos = [];
+    engine.configChanged(["watchedRepos"]);
+    await cycle(engine);
+    expect(engine.snapshot().repos).toEqual([]);
+  });
+
+  it("doesn't lose a change made while repos are being looked up", async () => {
+    const { gitea, engine, config } = setup({ REPOS: A });
+    const getRepo = gitea.getRepo.bind(gitea);
+    gitea.getRepo = (ref) => {
+      gitea.getRepo = getRepo;
+      config.watchedRepos = [B];
+      engine.configChanged(["watchedRepos"]);
+      return getRepo(ref);
+    };
+    // The lookup had already read the list, so only the next poll can see B.
+    config.watchedRepos = [];
+    await cycle(engine);
+    await cycle(engine);
+    expect(engine.snapshot().repos).toEqual([A, B]);
+  });
+});
+
 describe("assigned queue", () => {
   it("lists assigned tickets still waiting, not the one being worked on", async () => {
     const { gitea, engine, runner } = setup({ REPOS: A });
