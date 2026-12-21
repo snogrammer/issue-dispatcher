@@ -3,7 +3,8 @@
 The dispatcher can take error alerts from [Bugsink](https://www.bugsink.com/)
 and turn each new Bugsink issue into a Gitea issue assigned to the bot. From
 there it is ordinary work: the bot picks it up, opens a PR, and merges once CI
-passes. When the fix merges, the dispatcher marks the Bugsink issue resolved.
+passes. When the fix is done (merged, or for a repo with a deploy target,
+deployed and verified), the dispatcher marks the Bugsink issue resolved.
 If the error comes back, the issue is reopened once for another attempt. If it
 comes back a second time, auto-fix for that issue is frozen and handed to
 `HUMAN_REVIEWER`.
@@ -53,12 +54,15 @@ just like a path that doesn't exist.
 | Bugsink says                                                           | Dispatcher does                                                                                                                                                                       |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | New issue                                                              | Files `Bugsink: <title>` in the mapped repo with the error, the latest stacktrace and a link, labeled `bugsink` and assigned to the bot. Comments the Gitea link on the Bugsink issue |
-| (the bot's fix PR merges)                                              | Resolves the Bugsink issue, retrying each poll until Bugsink answers                                                                                                                  |
+| (the bot's fix is done: merged, or deployed and verified)              | Resolves the Bugsink issue, retrying each poll until Bugsink answers                                                                                                                  |
 | Regressed, up to `BUGSINK_MAX_REGRESSIONS` times (default 1)           | Reopens the Gitea issue, assigns the bot again and comments the new stacktrace                                                                                                        |
 | Regressed again                                                        | **Freezes**: labels the issue `bugsink:frozen`, unassigns the bot, mutes the Bugsink issue and asks `HUMAN_REVIEWER`                                                                  |
 | Anything else (an alert while a fix is in progress, an unmute, a test) | Nothing                                                                                                                                                                               |
 
-Only a fix the bot merged resolves the Bugsink issue. If someone closes the
+Only a fix the bot shipped resolves the Bugsink issue. For a repo with a
+deploy target (`deploy.repos`, [config.md](config.md#post-merge-follow-through))
+that means deployed and verified, so the issue isn't marked resolved before the
+fix runs in production. If someone closes the
 Gitea issue by hand, Bugsink is left alone.
 
 To **unfreeze** an issue, remove `bugsink:frozen` and assign the bot again.

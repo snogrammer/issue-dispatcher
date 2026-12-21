@@ -520,7 +520,10 @@ export class Engine {
   private async reconcileActive(repo: WatchedRepo, number: number): Promise<void> {
     const issue = await this.fetchIssue(repo, number);
     if (issue !== undefined) this.rememberTitle(repo, issue);
-    if (issue === undefined || issue.state === "closed") {
+    // A merged PR being followed into production (#87) is closed by then, and
+    // so may its issue be (a human, or a closing keyword): keep following it.
+    const following = (this.store.getWork(repo.fullName, number)?.mergedSha ?? null) !== null;
+    if (issue === undefined || (issue.state === "closed" && !following)) {
       await this.stopWork(repo, number, issue, "the issue was closed");
       return;
     }

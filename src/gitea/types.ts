@@ -148,6 +148,9 @@ export interface WorkflowRun {
   head_branch: string | null;
   head_sha: string;
   html_url: string;
+  /** The workflow file, e.g. `publish.yml@refs/heads/main` (newer Gitea). */
+  path?: string;
+  name?: string;
   started_at: string | null;
   completed_at: string | null;
 }

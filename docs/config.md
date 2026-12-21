@@ -104,6 +104,29 @@ routing:
 
 Each route entry accepts `model`, `effort` and `maxTurns`, all optional.
 
+### Post-merge follow-through
+
+Per repo, where its merges land. With an entry, an issue isn't done when its
+PR merges: the dispatcher waits for the deploy, checks health and version, and
+watches Bugsink first (see [workflow.md](workflow.md)). Set it in the file or as
+JSON under `deploy.repos` on the dashboard's Config page:
+
+```yaml
+deploy:
+  repos:
+    example-org/web-app:
+      workflow: publish.yml # the deploy workflow; its run for the merge commit must succeed
+      healthUrls: [https://app.example.com/healthz] # each must answer 2xx
+      versionUrl: https://app.example.com/healthz # JSON reporting the deployed commit
+      versionField: commit # default
+      timeoutMin: 30 # default; counted from the merge
+      errorWatchMin: 10 # default; Bugsink watch, counted from the merge
+```
+
+Every field is optional; a step without its setting is skipped. The Bugsink
+watch uses the projects mapped to the repo in `BUGSINK_PROJECTS` and needs
+`BUGSINK_URL` and `BUGSINK_API_TOKEN`.
+
 ### How a run's model, effort and turn limit are chosen
 
 Each layer overrides the ones before it, field by field:

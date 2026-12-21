@@ -295,7 +295,7 @@ export class BugsinkDesk {
     });
     await this.tellBugsink(
       link.bugsinkIssue,
-      `Fix merged for ${this.config.gitea.publicUrl}/${link.repo}/issues/${String(link.issue)}; resolved by ${this.bot()}.`,
+      `Fix ${this.config.deploy.repos[link.repo] === undefined ? "merged" : "deployed and verified"} for ${this.config.gitea.publicUrl}/${link.repo}/issues/${String(link.issue)}; resolved by ${this.bot()}.`,
     );
   }
 

@@ -46,21 +46,27 @@ export function createApp(
   store: StateStore = StateStore.open(config.paths.dataDir),
 ): App {
   const gitea = new GiteaClient({ baseUrl: config.gitea.url, token: config.gitea.token });
-  const bugsink = bugsinkConfigured(config.bugsink)
-    ? new BugsinkDesk({
-        config,
-        gitea,
-        bugsink: new BugsinkClient({ baseUrl: config.bugsink.url, token: config.bugsink.token }),
-        store,
-        log,
-      })
-    : undefined;
+  // The API client only needs URL and token: follow-through reads issues even
+  // when alert intake (which also needs the webhook secret) is off.
+  const bugsinkClient =
+    config.bugsink.url !== undefined && config.bugsink.token !== undefined
+      ? new BugsinkClient({ baseUrl: config.bugsink.url, token: config.bugsink.token })
+      : undefined;
+  const bugsink =
+    bugsinkConfigured(config.bugsink) && bugsinkClient !== undefined
+      ? new BugsinkDesk({ config, gitea, bugsink: bugsinkClient, store, log })
+      : undefined;
   const engine = new Engine({
     config,
     gitea,
     store,
     log,
-    lifecycle: prLifecycle({ config, gitea, log }),
+    lifecycle: prLifecycle({
+      config,
+      gitea,
+      log,
+      ...(bugsinkClient === undefined ? {} : { bugsink: bugsinkClient }),
+    }),
     workspace: (repo) =>
       new Workspace(
         {

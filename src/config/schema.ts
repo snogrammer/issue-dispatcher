@@ -57,6 +57,27 @@ const routing = z.strictObject({
     .default(["opus", "sonnet", "haiku"]),
 });
 
+/**
+ * Where a repo's merged changes land, for post-merge follow-through (#87).
+ * Without one, an issue is done as soon as its PR merges.
+ */
+export const deployTarget = z.strictObject({
+  /** The deploy workflow file (e.g. `publish.yml`) whose run for the merge commit must succeed. */
+  workflow: z.string().min(1).optional(),
+  /** URLs that must answer 2xx once deployed. */
+  healthUrls: z.array(z.url({ protocol: /^https?$/ })).default([]),
+  /** A URL whose JSON reports the deployed commit. */
+  versionUrl: z.url({ protocol: /^https?$/ }).optional(),
+  /** The JSON field holding the commit. */
+  versionField: z.string().min(1).default("commit"),
+  /** Minutes after the merge before a step still waiting counts as failed. */
+  timeoutMin: z.int().min(1).default(30),
+  /** Minutes after the merge to watch Bugsink before calling the deploy clean. */
+  errorWatchMin: z.int().min(0).default(10),
+});
+
+export type DeployTarget = z.infer<typeof deployTarget>;
+
 export const configSchema = z
   .strictObject({
     // Parse an absent block as {} so each missing field is reported with its env var.
@@ -188,6 +209,14 @@ export const configSchema = z
      * Gitea issue assigned to the bot, resolved in Bugsink once the fix merges.
      * Off unless the URL, token and webhook secret are all set.
      */
+    /** Post-merge follow-through per repo (docs/workflow.md, docs/bugsink.md). */
+    deploy: z
+      .strictObject({
+        repos: z
+          .record(z.string().regex(REPO_PATTERN, "expected owner/repo"), deployTarget)
+          .default({}),
+      })
+      .prefault({}),
     bugsink: z
       .strictObject({
         url: z

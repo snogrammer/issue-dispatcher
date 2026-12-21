@@ -31,6 +31,9 @@ export interface IssueWork {
   lastSha: string | null;
   /** When `lastSha` last changed. */
   headSince: string | null;
+  /** The merge commit once the PR merged, while the deploy is followed (#87). */
+  mergedSha: string | null;
+  mergedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +46,8 @@ export interface WorkPatch {
   fixAttempts?: number;
   /** Also records `headSince` when the SHA actually changes. */
   lastSha?: string | null;
+  mergedSha?: string | null;
+  mergedAt?: string | null;
 }
 
 export type PauseReason = "usage" | "auth";
@@ -224,6 +229,8 @@ interface WorkRow {
   fix_attempts: number;
   last_sha: string | null;
   head_since: string | null;
+  merged_sha: string | null;
+  merged_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -359,7 +366,8 @@ export class StateStore {
         this.db
           .prepare(
             `UPDATE issue_work SET state = ?, branch = ?, pr_stack = '[]', session_id = NULL,
-               fix_attempts = 0, last_sha = NULL, head_since = NULL, updated_at = ?
+               fix_attempts = 0, last_sha = NULL, head_since = NULL, merged_sha = NULL,
+               merged_at = NULL, updated_at = ?
              WHERE repo = ? AND issue = ?`,
           )
           .run(initial.state ?? "working", initial.branch ?? null, now, repo, issue);
@@ -824,6 +832,8 @@ export class StateStore {
       sessionId: "session_id",
       fixAttempts: "fix_attempts",
       lastSha: "last_sha",
+      mergedSha: "merged_sha",
+      mergedAt: "merged_at",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -894,6 +904,8 @@ function toWork(row: WorkRow): IssueWork {
     fixAttempts: row.fix_attempts,
     lastSha: row.last_sha,
     headSince: row.head_since,
+    mergedSha: row.merged_sha,
+    mergedAt: row.merged_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
