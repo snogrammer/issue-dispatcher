@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { A, cycle, report, REVIEWER, setup } from "../../test/helpers/engine-fakes.js";
 import { checkReport } from "../claude/report.js";
+import type { ChecksOutcome, ContractLoad } from "../workspace/checks.js";
 import { logTail, prLifecycle } from "./pr-lifecycle.js";
 
 /** An engine using the PR lifecycle, with issue #1 assigned in org/a. */
@@ -423,6 +424,91 @@ describe("follow-up rounds", () => {
     expect(store.getWork(A, 1)?.state).toBe("blocked");
     expect(gitea.commentsOn(A, 1).at(-1)).toContain(
       "The fix-ci round on #2 didn't report its branch `claude/1-x`",
+    );
+  });
+});
+
+describe("the repo's check contract", () => {
+  const CONTRACT: ContractLoad = {
+    kind: "found",
+    contract: {
+      version: 1,
+      toolchain: {},
+      services: {},
+      env: {},
+      steps: [{ name: "test", run: "pnpm test", timeoutMin: 30 }],
+    },
+  };
+  const FAILED: ChecksOutcome = {
+    kind: "failed",
+    steps: [],
+    failed: {
+      name: "test",
+      run: "pnpm test",
+      ok: false,
+      exitCode: 1,
+      timedOut: false,
+      durationMs: 5,
+      outputTail: "1 failing",
+    },
+  };
+
+  it("blocks a red base commit without starting a Claude run", async () => {
+    const fixture = withPrs();
+    const { gitea, engine, runner, store, workspace } = fixture;
+    workspace(A).contractLoad = CONTRACT;
+    workspace(A).checkOutcomes = [FAILED];
+    await cycle(engine);
+    expect(runner.requests).toHaveLength(0);
+    expect(store.getWork(A, 1)?.state).toBe("blocked");
+    const comment = gitea.commentsOn(A, 1).at(-1) ?? "";
+    expect(comment).toContain("already fails on `main`, before any change");
+    expect(comment).toContain("Step `test` (`pnpm test`) exited with 1");
+    expect(store.listRuns({ repo: A }).at(0)).toMatchObject({ exit: "error" });
+  });
+
+  it("runs the contract on the base, tells Claude the steps, and pushes when it passes", async () => {
+    const fixture = withPrs();
+    const { gitea, runner, workspace } = fixture;
+    workspace(A).contractLoad = CONTRACT;
+    runner.script({ report: report(1) });
+    await toReview(fixture);
+    // Once on the base commit, once on Claude's commits before the push.
+    expect(workspace(A).checkRuns).toBe(2);
+    expect(runner.requests[0]?.systemPrompt).toContain("- test: `pnpm test`");
+    expect(gitea.commentsOn(A, 1).at(-1)).not.toContain("checks.yml");
+  });
+
+  it("doesn't push commits that fail the contract", async () => {
+    const fixture = withPrs();
+    const { gitea, engine, runner, store, workspace } = fixture;
+    workspace(A).contractLoad = CONTRACT;
+    workspace(A).checkOutcomes = [{ kind: "passed", steps: [] }, FAILED];
+    runner.script({ report: report(1) });
+    await cycle(engine);
+    expect(workspace(A).pushed).toEqual([]);
+    expect(store.getWork(A, 1)?.state).toBe("blocked");
+    expect(gitea.commentsOn(A, 1).at(-1)).toContain(
+      "The implement round's commits failed the repo's check contract, so nothing was pushed.",
+    );
+  });
+
+  it("skips the baseline on a branch that already has commits", async () => {
+    const fixture = withPrs();
+    const { runner, workspace } = fixture;
+    workspace(A).contractLoad = CONTRACT;
+    workspace(A).ahead = 2;
+    runner.script({ report: report(1) });
+    await toReview(fixture);
+    expect(workspace(A).checkRuns).toBe(1);
+  });
+
+  it("notes when a repo has no contract", async () => {
+    const fixture = withPrs();
+    fixture.runner.script({ report: report(1) });
+    await toReview(fixture);
+    expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain(
+      "No `.dispatcher/checks.yml` in the repo, so the checks were Claude's own.",
     );
   });
 });

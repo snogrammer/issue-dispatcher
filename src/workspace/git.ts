@@ -5,7 +5,12 @@ import { promisify } from "node:util";
 
 import { issueFromBranch } from "../conventions.js";
 import type { RepoRef } from "../gitea/types.js";
+import { childEnv } from "../claude/runner.js";
+import { loadContract, runContract, type ChecksOutcome, type ContractLoad } from "./checks.js";
 import { ensureToolchain, type ToolchainResult } from "./toolchain.js";
+
+/** Claude's credentials: the run needs them, a repo's check commands don't. */
+const CLAUDE_CREDENTIALS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
 
 /**
  * One git checkout per watched repo, reused across runs. The dispatcher does
@@ -31,6 +36,8 @@ export interface WorkspaceOptions {
   cloneUrl?: (repo: RepoRef) => string;
   /** Install pinned language versions before runs; omitted means don't. */
   toolchain?: { timeoutMs: number };
+  /** TEST_SERVICES URLs, for the services a check contract declares. */
+  testServices?: readonly string[];
 }
 
 export class GitError extends Error {
@@ -39,6 +46,8 @@ export class GitError extends Error {
 
 export class Workspace {
   readonly dir: string;
+  /** From the last ensureToolchain, reused when the checks run. */
+  private toolchainEnv: Record<string, string> | undefined;
 
   constructor(
     private readonly options: WorkspaceOptions,
@@ -80,7 +89,30 @@ export class Workspace {
   async ensureToolchain(): Promise<ToolchainResult> {
     const { toolchain } = this.options;
     if (toolchain === undefined) return { env: {}, problems: [] };
-    return ensureToolchain(this.dir, toolchain);
+    const result = await ensureToolchain(this.dir, toolchain);
+    this.toolchainEnv = result.env;
+    return result;
+  }
+
+  /** The checkout's `.dispatcher/checks.yml`, if any (see checks.ts). */
+  contract(): ContractLoad {
+    return loadContract(this.dir);
+  }
+
+  /**
+   * Run the check contract on what's checked out, with the pinned toolchain
+   * and none of the dispatcher's secrets in the environment.
+   */
+  async runChecks(): Promise<ChecksOutcome> {
+    if (this.contract().kind === "none") return { kind: "none" };
+    const toolchain = this.toolchainEnv ?? (await this.ensureToolchain()).env;
+    const env = Object.fromEntries(
+      Object.entries(childEnv(process.env)).filter(([name]) => !CLAUDE_CREDENTIALS.includes(name)),
+    );
+    return runContract(this.dir, {
+      env: { ...env, ...toolchain },
+      services: this.options.testServices ?? [],
+    });
   }
 
   /**

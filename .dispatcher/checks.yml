@@ -1,0 +1,21 @@
+# What "green" means for this repo. The dispatcher runs these steps before
+# pushing (and on the base commit before a run); CI runs the same commands in
+# .gitea/workflows/ci.yml, which test/ci-contract.test.ts keeps in step.
+# Node comes from .node-version. See docs/checks.md.
+version: 1
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+steps:
+  - name: install
+    run: corepack enable && pnpm install --frozen-lockfile
+    timeoutMin: 10
+  - name: lint
+    run: pnpm lint
+  - name: format
+    run: pnpm format:check
+  - name: typecheck
+    run: pnpm typecheck
+  - name: test
+    run: pnpm test
+  - name: build
+    run: pnpm build

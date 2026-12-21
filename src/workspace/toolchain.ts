@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { CONTRACT_PATH, loadContract } from "./checks.js";
+
 /**
  * Language versions for a run, installed with asdf before Claude starts.
  * Without them Claude can't run a repo's checks, guesses, and leaves the
@@ -54,7 +56,7 @@ export interface ToolchainOptions {
 
 /**
  * The versions a checkout pins. `.tool-versions` wins over the single-tool
- * files; pins asdf can't install (`system`, `lts/*`, `ref:…`) are skipped.
+ * files, and those over the check contract's `toolchain`; pins asdf can't install (`system`, `lts/*`, `ref:…`) are skipped.
  */
 export function readPins(dir: string): ToolPin[] {
   const pins = new Map<string, ToolPin>();
@@ -70,6 +72,15 @@ export function readPins(dir: string): ToolPin[] {
     const raw = readFile(dir, file)?.trim().split(/\s+/)[0];
     const version = raw ? normalizeVersion(raw) : undefined;
     if (version) pins.set(tool, { tool, version, source: file });
+  }
+  // The check contract may pin what no version file does (#86).
+  const contract = loadContract(dir);
+  if (contract.kind === "found") {
+    for (const [tool, raw] of Object.entries(contract.contract.toolchain)) {
+      if (pins.has(tool)) continue;
+      const version = normalizeVersion(raw);
+      if (version) pins.set(tool, { tool, version, source: CONTRACT_PATH });
+    }
   }
   return [...pins.values()];
 }
