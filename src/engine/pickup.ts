@@ -17,7 +17,7 @@ export function orderCandidates(issues: Issue[], prefix: string): Issue[] {
 
 /**
  * Pull requests assigned to the bot, in pickup order. Same rules as issues,
- * and PRs already in a work item's stack (`taken`) are left to that item.
+ * and PRs already held by a work item (`taken`) are left to that item.
  */
 export function orderPullCandidates(
   pulls: Issue[],

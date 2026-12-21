@@ -24,22 +24,13 @@ export interface WorkContext {
 
 export type WorkspaceLike = Pick<
   Workspace,
-  | "dir"
-  | "prepare"
-  | "ensureToolchain"
-  | "push"
-  | "isClean"
-  | "commitsAhead"
-  | "rebaseOnto"
-  | "isAncestor"
+  "dir" | "prepare" | "ensureToolchain" | "push" | "isClean" | "commitsAhead"
 >;
 
 export interface RunDetails {
   failures?: CiFailure[];
   reviewNotes?: ReviewNote[];
   onto?: string;
-  /** For a stack rebase: commits up to here are already merged into `onto`. */
-  upstream?: string;
   /** Human answers to Claude's blocking questions. */
   answers?: { question: string; answer: string }[];
 }
@@ -48,7 +39,7 @@ export interface RunDetails {
 export interface EngineActions {
   /** Move the issue to `state`: label first, then the store. */
   setState(context: WorkContext, state: ActiveState): Promise<WorkContext>;
-  /** Record progress (PR stack, head SHA, fix attempts) for the slot holder. */
+  /** Record progress (open PR, head SHA, fix attempts) for the slot holder. */
   update(context: WorkContext, patch: WorkPatch): WorkContext;
   comment(context: WorkContext, body: string): Promise<void>;
   /** Mark blocked and explain why and how to continue. */

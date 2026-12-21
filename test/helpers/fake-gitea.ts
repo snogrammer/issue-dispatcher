@@ -442,13 +442,6 @@ export class FakeGitea implements EngineGitea {
     return Promise.resolve(structuredClone(pull));
   }
 
-  retargetPull(ref: RepoRef, index: number, base: string): Promise<PullRequest> {
-    const pull = this.pull(key(ref), index);
-    this.calls.push(`retarget ${key(ref)}#${String(index)} -> ${base}`);
-    pull.base = { label: base, ref: base, sha: "base-sha" };
-    return Promise.resolve(structuredClone(pull));
-  }
-
   mergePull(ref: RepoRef, index: number, input: MergePullInput): Promise<void> {
     if (this.mergeFailure) {
       const { status, message } = this.mergeFailure;

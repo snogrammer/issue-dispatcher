@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { A, B, cycle, report, REVIEWER, setup } from "../../test/helpers/engine-fakes.js";
+import { A, cycle, report, REVIEWER, setup } from "../../test/helpers/engine-fakes.js";
+import { checkReport } from "../claude/report.js";
 import { logTail, prLifecycle } from "./pr-lifecycle.js";
 
 /** An engine using the PR lifecycle, with issue #1 assigned in org/a. */
@@ -60,23 +61,19 @@ describe("opening pull requests", () => {
         branches: [
           {
             name: "claude/1-x",
-            title: "Part 1",
-            body: "one\n\nCloses #1\n\nAlso fixes #12 and resolves #1.",
+            title: "T",
+            body: "one\n\nFixes #1\n\nAlso fixes #12 and resolves #1.",
           },
-          { name: "claude/1-x-part-2", title: "Part 2", body: "two\n\nFixes #1" },
         ],
       }),
     });
     await toReview(fixture);
 
-    const lower = fixture.gitea.pull(A, 2).body;
-    expect(lower).not.toMatch(/closes #1\b/i);
-    expect(lower).not.toMatch(/resolves #1\b/i);
-    expect(lower).toContain("fixes #12");
-    expect(lower).toContain("Part of #1 (1 of 2 in a stack).");
-    const top = fixture.gitea.pull(A, 3).body;
-    expect(top).not.toMatch(/fixes #1\b/i);
-    expect(top.match(/Closes #1/g)).toHaveLength(1);
+    const body = fixture.gitea.pull(A, 2).body;
+    expect(body).not.toMatch(/fixes #1\b/i);
+    expect(body).not.toMatch(/resolves #1\b/i);
+    expect(body).toContain("fixes #12");
+    expect(body.match(/Closes #1/g)).toHaveLength(1);
   });
 
   it("has exactly one Closes line on a single PR", async () => {
@@ -90,24 +87,28 @@ describe("opening pull requests", () => {
     expect(fixture.gitea.pull(A, 2).body.match(/Closes #1/g)).toHaveLength(1);
   });
 
-  it("opens a stack where only the top PR closes the issue", async () => {
+  it("never opens a second PR in the repo while the first is open", async () => {
     const fixture = withPrs();
-    fixture.runner.script({
-      report: report(1, {
-        branches: [
-          { name: "claude/1-x", title: "Part 1", body: "one" },
-          { name: "claude/1-x-part-2", title: "Part 2", body: "two" },
-        ],
-      }),
-    });
+    const { gitea, engine, runner } = fixture;
+    gitea.addIssue(A, { number: 5, title: "Another thing" });
+    runner.script({ report: report(1) });
     await toReview(fixture);
+    // CI stays pending: the repo's slot is held by #1's PR, so #5 waits.
+    await cycle(engine);
+    await cycle(engine);
+    const open = (gitea.pulls.get(A) ?? []).filter((pull) => pull.state === "open");
+    expect(open.map((pull) => pull.head.ref)).toEqual(["claude/1-x"]);
+    expect(runner.requests.map((request) => request.issue)).toEqual([1]);
+  });
 
-    expect(fixture.gitea.pull(A, 2)).toMatchObject({ base: { ref: "main" } });
-    expect(fixture.gitea.pull(A, 2).body).toContain("Part of #1 (1 of 2 in a stack).");
-    expect(fixture.gitea.pull(A, 2).body).not.toContain("Closes #1");
-    expect(fixture.gitea.pull(A, 3)).toMatchObject({ base: { ref: "claude/1-x" } });
-    expect(fixture.gitea.pull(A, 3).body).toContain("Closes #1");
-    expect(fixture.store.getWork(A, 1)?.prStack).toEqual([2, 3]);
+  it("rejects a report that names more than one branch", () => {
+    const two = report(1, {
+      branches: [
+        { name: "claude/1-x", title: "Part 1", body: "" },
+        { name: "claude/1-x-part-2", title: "Part 2", body: "" },
+      ],
+    });
+    expect(checkReport(two, "claude", 1).ok).toBe(false);
   });
 });
 
@@ -148,48 +149,6 @@ describe("merging on green CI", () => {
     fixture.gitea.setStatus("sha-1", "success");
     await cycle(fixture.engine);
     expect(fixture.gitea.merges[0]?.input.style).toBe("squash");
-  });
-
-  it("merges a stack bottom-up, retargeting the next PR before deleting the merged branch", async () => {
-    const fixture = withPrs();
-    const { gitea, engine, store } = fixture;
-    fixture.runner.script({
-      report: report(1, {
-        branches: [
-          { name: "claude/1-x", title: "Part 1", body: "" },
-          { name: "claude/1-x-part-2", title: "Part 2", body: "" },
-        ],
-      }),
-    });
-    await toReview(fixture);
-    gitea.setStatus("sha-1", "success");
-    await cycle(engine);
-
-    expect(gitea.merges[0]).toMatchObject({ pull: 2, input: { deleteBranch: false } });
-    const retarget = gitea.calls.indexOf(`retarget ${A}#3 -> main`);
-    const deleted = gitea.calls.indexOf(`deleteBranch ${A} claude/1-x`);
-    expect(retarget).toBeGreaterThan(-1);
-    expect(deleted).toBeGreaterThan(retarget);
-    // The next branch is rebased onto main, dropping the merged PR's commits.
-    expect(fixture.workspace(A).rebases).toEqual([["claude/1-x-part-2", "main", "sha-1"]]);
-    const rebased = fixture.workspace(A).heads.get("claude/1-x-part-2");
-    expect(gitea.pull(A, 3).head.sha).toBe(rebased);
-    expect(store.getWork(A, 1)).toMatchObject({
-      prStack: [3],
-      lastSha: rebased,
-      rebaseFrom: null,
-      state: "in-review",
-    });
-    expect(gitea.issue(A, 1).state).toBe("open");
-    expect(gitea.commentsOn(A, 1).at(-1)).toContain("Next in the stack: #3, now targeting `main`.");
-    expect(gitea.commentsOn(A, 3).at(-1)).toBe(
-      "Rebased onto `main` now that the PR below it merged.",
-    );
-
-    gitea.setStatus(rebased ?? "", "success");
-    await cycle(engine);
-    expect(gitea.merges[1]).toMatchObject({ pull: 3, input: { deleteBranch: true } });
-    expect(store.getWork(A, 1)?.state).toBe("done");
   });
 
   it("finishes when a human merged the PR", async () => {
@@ -448,116 +407,6 @@ describe("humans on the PR", () => {
     await cycle(fixture.engine);
     expect(fixture.store.getWork(A, 1)?.state).toBe("blocked");
     expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain("#2 was closed without being merged.");
-  });
-});
-
-describe("stack rebases", () => {
-  function stack() {
-    const fixture = withPrs();
-    fixture.runner.script({
-      report: report(1, {
-        branches: [
-          { name: "claude/1-x", title: "Part 1", body: "" },
-          { name: "claude/1-x-part-2", title: "Part 2", body: "" },
-        ],
-      }),
-    });
-    return fixture;
-  }
-
-  it("hands conflicts to a Claude rebase round with the merged base, then clears it", async () => {
-    const fixture = stack();
-    const { gitea, engine, runner, store, workspace } = fixture;
-    await toReview(fixture);
-    workspace(A).rebaseConflicts = true;
-    runner.script({
-      report: report(1, {
-        branches: [{ name: "claude/1-x-part-2", title: "Part 2", body: "" }],
-      }),
-    });
-    gitea.setStatus("sha-1", "success");
-
-    await cycle(engine);
-
-    const round = runner.requests.at(-1);
-    expect(round).toMatchObject({ phase: "rebase", resumeSessionId: "session-1" });
-    expect(round?.prompt).toContain("git rebase --onto origin/main sha-1 claude/1-x-part-2");
-    // The round worked on the next PR's branch, not the merged one.
-    expect(workspace(A).prepared.at(-1)).toEqual(["claude/1-x-part-2", "main"]);
-    expect(store.getWork(A, 1)).toMatchObject({
-      prStack: [3],
-      branch: "claude/1-x-part-2",
-      rebaseFrom: null,
-      fixAttempts: 1,
-    });
-  });
-
-  it("files a question when Claude can't resolve the conflicts", async () => {
-    const fixture = stack();
-    const { gitea, engine, runner, store, workspace } = fixture;
-    await toReview(fixture);
-    workspace(A).rebaseConflicts = true;
-    runner.script({
-      report: report(1, {
-        outcome: "needs_human",
-        branches: [],
-        followups: [
-          {
-            title: "Which version of the login form wins?",
-            body: "main changed the same lines.",
-            blocking: true,
-            options: ["Keep main's form", "Keep ours"],
-          },
-        ],
-      }),
-    });
-    gitea.setStatus("sha-1", "success");
-
-    await cycle(engine);
-
-    expect(store.getWork(A, 1)).toMatchObject({ state: "blocked", rebaseFrom: "sha-1" });
-    const question = gitea.filedIssues(A).at(-1);
-    expect(question?.title).toBe("Questions for #1: Add login");
-    expect(question?.body).toContain("- [x] Keep main's form (recommended)\n- [ ] Keep ours");
-    expect(gitea.dependencies.get(`${A}#1`)).toEqual([question?.number]);
-  });
-
-  it("waits for a session before a conflicted rebase, keeping it pending", async () => {
-    const fixture = withPrs({ REPOS: `${A},${B}` });
-    const { gitea, engine, runner, store, workspace } = fixture;
-    fixture.runner.script({
-      report: report(1, {
-        branches: [
-          { name: "claude/1-x", title: "Part 1", body: "" },
-          { name: "claude/1-x-part-2", title: "Part 2", body: "" },
-        ],
-      }),
-    });
-    await toReview(fixture);
-    workspace(A).rebaseConflicts = true;
-    gitea.addIssue(B, { number: 9 });
-    runner.script("hold");
-    await engine.tick(); // B takes the only session while A's CI is pending
-
-    gitea.setStatus("sha-1", "success");
-    await engine.tick(); // A merges #2; its rebase conflicts but can't start yet
-    expect(store.getWork(A, 1)).toMatchObject({ rebaseFrom: "sha-1", fixAttempts: 0 });
-
-    runner.release();
-    await engine.idle();
-    await cycle(engine);
-    expect(runner.requests.at(-1)).toMatchObject({ issue: 1, phase: "rebase" });
-  });
-
-  it("clears a pending rebase that already happened", async () => {
-    const fixture = stack();
-    const { gitea, engine, store, workspace } = fixture;
-    await toReview(fixture);
-    workspace(A).rebasedAway.add("sha-1");
-    gitea.setStatus("sha-1", "success");
-    await cycle(engine);
-    expect(workspace(A).rebases).toEqual([]);
-    expect(store.getWork(A, 1)?.rebaseFrom).toBeNull();
   });
 });
 

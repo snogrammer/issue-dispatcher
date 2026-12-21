@@ -122,13 +122,6 @@ const CASES: Case[] = [
     { head: "claude/4-x", base: "main", title: "T", body: "Closes #4" },
   ],
   [
-    "retarget pull",
-    (g) => g.retargetPull(repo, 9, "main"),
-    "PATCH",
-    "/repos/org/repo/pulls/9",
-    { base: "main" },
-  ],
-  [
     "merge pull",
     (g) => g.mergePull(repo, 9, { style: "squash", headCommitId: "abc", deleteBranch: true }),
     "POST",
