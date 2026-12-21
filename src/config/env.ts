@@ -27,6 +27,7 @@ export const ENV_VARS: readonly EnvVar[] = [
   { name: "POLL_INTERVAL_S", path: ["pollIntervalS"], kind: "int" },
   { name: "MAX_CONCURRENT_SESSIONS", path: ["maxConcurrentSessions"], kind: "int" },
   { name: "MAX_FIX_ATTEMPTS", path: ["maxFixAttempts"], kind: "int" },
+  { name: "DIGEST_HOUR_UTC", path: ["digestHourUtc"], kind: "int" },
   { name: "REQUIRE_CI", path: ["requireCi"], kind: "bool" },
   { name: "MERGE_STYLE", path: ["mergeStyle"], kind: "string" },
   { name: "CI_MAX_QUEUE", path: ["ciMaxQueue"], kind: "int" },

@@ -8,6 +8,7 @@ import type { IssueWork, WorkPatch } from "../state/store.js";
 import { describeChecks } from "../workspace/checks.js";
 import type { Workspace } from "../workspace/git.js";
 import type { WatchedRepo } from "./repos.js";
+import type { Stage } from "./status-comment.js";
 
 /**
  * The engine owns slots, labels, runs and failure handling. What happens
@@ -49,7 +50,12 @@ export interface EngineActions {
   setState(context: WorkContext, state: ActiveState): Promise<WorkContext>;
   /** Record progress (open PR, head SHA, fix attempts) for the slot holder. */
   update(context: WorkContext, patch: WorkPatch): WorkContext;
-  comment(context: WorkContext, body: string): Promise<void>;
+  /**
+   * Update the issue's one status comment (#90): edited in place, so a phase
+   * change doesn't notify anyone. Anything a human must act on goes through
+   * `block` instead, which also posts a comment that mentions them.
+   */
+  status(context: WorkContext, stage: Stage, message: string): Promise<void>;
   /** Mark blocked and explain why and how to continue. */
   block(context: WorkContext, reason: string): Promise<void>;
   /**
@@ -164,8 +170,9 @@ export const basicLifecycle: Lifecycle = {
     );
     const dirty = (await workspace.isClean()) ? "" : "\n\nNote: uncommitted changes were left out.";
     const next = await actions.setState(context, "in-review");
-    await actions.comment(
+    await actions.status(
       next,
+      "in review",
       `Finished ${phase}. Pushed ${[...pushed.keys()].map((b) => `\`${b}\``).join(", ")}.\n\n${report.summary}${dirty}`,
     );
   },

@@ -60,6 +60,20 @@ PRs merge without human review, so CI is the safety net. With `REQUIRE_CI`
 (the default) a PR that never reports a CI status is not merged; after
 `CI_NO_STATUS_TIMEOUT_MIN` the issue is blocked for a human.
 
+## Status comment
+
+The bot keeps **one comment per issue** and edits it as the work moves:
+picked up, working, in review, deploying, done. The comment shows the latest
+news in full and a collapsed timeline of every step. Editing a comment
+doesn't send a notification, so following an issue no longer means an email
+per phase. Things that need you still notify: a blocked issue gets its own
+comment mentioning `HUMAN_REVIEWER`, and blocking questions open a questions
+issue. Round-by-round notes ("Pushed abc1234 (fix-ci, round 1 of 2)") go on
+the PR, not the issue.
+
+If the comment is deleted, the next update posts a new one; after a restart
+the bot finds its comment again by a hidden marker.
+
 ## Usage limits
 
 Claude's usage limits apply to the whole account, so the dispatcher handles
@@ -79,22 +93,27 @@ them globally:
 
 Claude doesn't stop to ask when it can pick a sensible option: it takes the
 option it recommends and records the decision. Its report can still raise
-questions. The dispatcher collects them all in **one issue per ticket**,
-`Questions for #n: <title>`, labeled `claude:question` and assigned to
-`HUMAN_REVIEWER`. Later rounds add to the same issue and never ask the same
-question twice. Each question is a section with checkboxes, like plan mode:
+questions, and where they go depends on whether the work can go on without
+an answer:
 
-- **Decisions to confirm**: work continued with Claude's choice, which is
-  ticked. Claude won't revisit it on its own: if it should change, open an
-  issue for the change.
-- **Follow-ups**: things noticed but out of scope. Tick "Handled" once dealt
-  with.
-- **🛑 Blocking**: Claude can't continue safely. Its recommended option is
-  ticked. The ticket becomes `claude:blocked` and depends on the questions
-  issue. Work resumes, in the same Claude session, as soon as you comment on
-  the questions issue (as `HUMAN_REVIEWER`) or close it. Claude gets your
-  ticks and your reply; closing without a reply means "go with the ticked
-  options". Comments from anyone else are not passed to Claude.
+- **🛑 Blocking**: Claude can't continue safely. These go in **one issue per
+  ticket**, `Questions for #n: <title>`, labeled `claude:question` and
+  assigned to `HUMAN_REVIEWER`. Later rounds add to the same issue and never
+  ask the same question twice. Each question is a section with checkboxes,
+  like plan mode, with Claude's recommended option ticked. The ticket becomes
+  `claude:blocked` and depends on the questions issue. Work resumes, in the
+  same Claude session, as soon as you comment on the questions issue (as
+  `HUMAN_REVIEWER`) or close it. Claude gets your ticks and your reply;
+  closing without a reply means "go with the ticked options". Comments from
+  anyone else are not passed to Claude.
+- **Decisions to confirm** and **follow-ups** (things noticed but out of
+  scope) don't stop anything, so they wait for the **daily digest**: once a
+  day, after `DIGEST_HOUR_UTC` (default 14:00 UTC), each repo with any gets
+  one issue, `Digest <date>: n notes from the bot`, assigned to
+  `HUMAN_REVIEWER` and grouped by ticket. Decisions show Claude's choice
+  ticked (it's also in the PR description); Claude won't revisit one on its
+  own, so if it should change, open an issue for the change. Close the digest
+  once read.
 
 Once answered, the questions issue stops blocking the ticket but stays open
 for anything else in it; close it when you're done. A later blocking question

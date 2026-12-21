@@ -111,6 +111,8 @@ export const configSchema = z
     pollIntervalS: z.int().min(10).default(60),
     maxConcurrentSessions: z.int().min(1).default(1),
     maxFixAttempts: z.int().min(0).default(2),
+    /** UTC hour after which the day's non-blocking questions go out as one digest issue per repo (#90). */
+    digestHourUtc: z.int().min(0).max(23).default(14),
     requireCi: z.boolean().default(true),
     /** Overrides each repo's default merge style when set. */
     mergeStyle: z

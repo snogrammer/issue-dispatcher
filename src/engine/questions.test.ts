@@ -115,8 +115,8 @@ describe("rendering", () => {
 });
 
 describe("filing questions", () => {
-  it("collects non-blocking questions in one issue and keeps working", async () => {
-    const { gitea, engine, runner, store } = fixture();
+  it("queues non-blocking questions for the daily digest and keeps working", async () => {
+    const { gitea, engine, runner, store, clock } = fixture();
     runner.script({
       report: report(1, {
         followups: [{ title: "Clean up auth.ts", body: "Later.", blocking: false, options: [] }],
@@ -134,24 +134,30 @@ describe("filing questions", () => {
 
     await cycle(engine);
 
-    expect(gitea.filedIssues(A)).toHaveLength(1);
-    const questions = gitea.issue(A, 2);
-    expect(questions).toMatchObject({ title: "Questions for #1: Add login", state: "open" });
-    expect(questions.labels.map((l) => l.name)).toEqual(["claude:question"]);
-    expect(questions.assignees?.map((a) => a.login)).toEqual([REVIEWER]);
-    expect(questions.body).toContain("### Follow-up: Clean up auth.ts");
-    expect(questions.body).toContain("### Decision to confirm: Store?");
-    expect(gitea.dependencies.get(`${A}#1`) ?? []).toEqual([]);
-    expect(gitea.commentsOn(A, 1)).toContain(
-      `Added 2 questions for @${REVIEWER} to #2. Work continues.`,
-    );
-    expect(store.getWork(A, 1)).toMatchObject({ state: "in-review", prStack: [3] });
+    // No questions issue and no extra comment: only the status comment.
+    expect(gitea.filedIssues(A)).toHaveLength(0);
+    expect(gitea.commentsOn(A, 1)).toHaveLength(1);
+    expect(store.pendingDigest().map((row) => row.issue)).toEqual([1, 1]);
+    expect(store.getWork(A, 1)).toMatchObject({ state: "in-review", prStack: [2] });
 
-    // Non-blocking questions don't stop the issue from closing on merge.
     gitea.setStatus("sha-1", "success");
     await cycle(engine);
     expect(gitea.issue(A, 1).state).toBe("closed");
-    expect(gitea.issue(A, 2).state).toBe("open");
+
+    // After the digest hour, one issue per repo lists them for the reviewer.
+    clock.now = new Date("2026-06-01T14:05:00Z");
+    await engine.tick();
+    const [digest] = gitea.filedIssues(A).filter((i) => i.title.startsWith("Digest"));
+    expect(digest?.title).toBe("Digest 2026-06-01: 2 notes from the bot");
+    expect(digest?.assignees?.map((a) => a.login)).toEqual([REVIEWER]);
+    expect(digest?.body).toContain("## #1: Add login");
+    expect(digest?.body).toContain("### Follow-up: Clean up auth.ts");
+    expect(digest?.body).toContain("### Decision to confirm: Store?");
+    expect(store.pendingDigest()).toEqual([]);
+
+    // Once a day: a later poll the same day posts nothing more.
+    await engine.tick();
+    expect(gitea.filedIssues(A).filter((i) => i.title.startsWith("Digest"))).toHaveLength(1);
   });
 
   it("blocks on a blocking question: dependency, no push, no PR", async () => {
@@ -175,8 +181,8 @@ describe("filing questions", () => {
     expect(gitea.pulls.get(A) ?? []).toEqual([]);
   });
 
-  it("adds later rounds to the same issue, once per question, keeping ticks", async () => {
-    const { gitea, engine, runner } = fixture();
+  it("queues each digest question once, however often it's reported", async () => {
+    const { gitea, engine, runner, store } = fixture();
     const followup = { title: "Clean up auth.ts", body: "Later.", blocking: false, options: [] };
     const other = { title: "Rename helpers", body: "Also later.", blocking: false, options: [] };
     runner.script(
@@ -187,21 +193,14 @@ describe("filing questions", () => {
         }),
       },
     );
-    await cycle(engine); // implement: files #2, opens PR #3
-    gitea.issue(A, 2).body = gitea.issue(A, 2).body.replace("- [ ] Handled", "- [x] Handled");
+    await cycle(engine); // implement: opens PR #2
     gitea.setStatus("sha-1", "failure");
     await cycle(engine); // fix-ci round reports the same follow-up again, plus a new one
 
-    expect(gitea.filedIssues(A).map((i) => i.number)).toEqual([2]);
+    expect(gitea.filedIssues(A)).toHaveLength(0);
     expect(
-      parseItems(gitea.issue(A, 2).body).map((i) => [i.text.split("\n")[0], i.ticked]),
-    ).toEqual([
-      ["### Follow-up: Clean up auth.ts", ["Handled"]],
-      ["### Follow-up: Rename helpers", []],
-    ]);
-    expect(gitea.commentsOn(A, 1)).toContain(
-      `Added 1 question for @${REVIEWER} to #2. Work continues.`,
-    );
+      store.pendingDigest().map((row) => (JSON.parse(row.item) as { title: string }).title),
+    ).toEqual(["Clean up auth.ts", "Rename helpers"]);
     expect(runner.requests.map((r) => r.phase)).toEqual(["implement", "fix-ci"]);
   });
 });
@@ -243,7 +242,7 @@ describe("resuming with answers", () => {
     expect(gitea.issue(A, 2).state).toBe("open");
     expect(parseIssueMarker(gitea.issue(A, 2).body)?.pending).toEqual([]);
     expect(gitea.commentsOn(A, 2).at(-1)).toBe("Thanks. Continuing #1 with this answer.");
-    expect(gitea.commentsOn(A, 1)).toContain("Answers received on #2. Continuing.");
+    expect(gitea.commentsOn(A, 1).join("\n")).toContain("Answers received on #2. Continuing.");
     // The resumed run succeeded, so the work moved on to a PR, and #1 can close.
     expect(store.getWork(A, 1)).toMatchObject({ state: "in-review", prStack: [3] });
     expect(gitea.dependencies.get(`${A}#1`)).toEqual([]);

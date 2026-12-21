@@ -245,6 +245,6 @@ describe("post-merge follow-through in the PR lifecycle", () => {
     fixture.gitea.setStatus("sha-1", "success");
     await cycle(fixture.engine);
     expect(fixture.store.getWork(A, 1)?.state).toBe("done");
-    expect(fixture.gitea.commentsOn(A, 1).at(-1)).toBe("Merged #2. Done.");
+    expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain("Merged #2. Done.");
   });
 });

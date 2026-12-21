@@ -98,6 +98,8 @@ export interface FiledQuestions {
   added: number;
   /** Whether the source now waits on answers there. */
   blocking: boolean;
+  /** Non-blocking items left for the daily digest (#90). */
+  deferred?: Item[];
 }
 
 /** A blocking question the dispatcher raises itself, e.g. when fix rounds run out. */
@@ -227,7 +229,16 @@ export class QuestionDesk {
    * duplicate). New blocking items make it a dependency of the source issue.
    */
   async fileFromReport(context: WorkContext, report: Report): Promise<FiledQuestions> {
-    return this.file(context, itemsFromReport(report));
+    // Only what stops the work gets a questions issue now. Decisions and
+    // non-blocking follow-ups wait for the daily digest (#90), so a busy day
+    // doesn't open a dozen issues for the reviewer.
+    const items = itemsFromReport(report);
+    const deferred = items.filter((item) => item.kind !== "blocking");
+    const filed = await this.file(
+      context,
+      items.filter((item) => item.kind === "blocking"),
+    );
+    return { ...filed, deferred };
   }
 
   /**

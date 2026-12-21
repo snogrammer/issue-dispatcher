@@ -36,11 +36,10 @@ describe("opening pull requests", () => {
     });
     await toReview(fixture);
 
-    // The decision to confirm was filed as question #2, so the PR is #3.
-    expect(fixture.gitea.issue(A, 2).body).toContain(
-      "### Decision to confirm: Session store?\n\n**Why:** No new infra.\n\n- [x] cookies (chosen)\n- [ ] redis",
-    );
-    const pull = fixture.gitea.pull(A, 3);
+    // The decision to confirm waits for the daily digest (no questions
+    // issue), so the PR is #2.
+    expect(fixture.store.pendingDigest()).toHaveLength(1);
+    const pull = fixture.gitea.pull(A, 2);
     expect(pull).toMatchObject({
       title: "T",
       head: { ref: "claude/1-x", sha: "sha-1" },
@@ -50,9 +49,9 @@ describe("opening pull requests", () => {
     expect(pull.body).toContain(
       "- **Session store?** → cookies. No new infra. (Alternatives: redis.) _Needs confirmation._",
     );
-    expect(fixture.store.getWork(A, 1)).toMatchObject({ prStack: [3], lastSha: "sha-1" });
+    expect(fixture.store.getWork(A, 1)).toMatchObject({ prStack: [2], lastSha: "sha-1" });
     expect(fixture.gitea.labelNames(A, 1)).toEqual(["claude:in-review"]);
-    expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain("Opened #3.");
+    expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain("Opened #2.");
   });
 
   it("owns the issue link: strips Claude's closing keywords for this issue only", async () => {
@@ -114,6 +113,23 @@ describe("opening pull requests", () => {
 });
 
 describe("merging on green CI", () => {
+  it("keeps the issue to one status comment from pick-up to merge (#90)", async () => {
+    const fixture = withPrs();
+    await toReview(fixture);
+    fixture.gitea.setStatus("sha-1", "success");
+    await cycle(fixture.engine);
+
+    expect(fixture.gitea.issue(A, 1).state).toBe("closed");
+    const comments = fixture.gitea.commentsOn(A, 1);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toMatch(/^\*\*IssueDispatcher\*\* · Done/);
+    expect(comments[0]).toContain("Merged #2. Done.");
+    // The timeline keeps the earlier phases.
+    expect(comments[0]).toContain("Working: Picked up by bot.");
+    expect(comments[0]).toContain("In review: Opened #2.");
+    expect(fixture.gitea.calls.filter((c) => c.startsWith(`editComment ${A}#1`))).toHaveLength(2);
+  });
+
   it("waits while CI is pending, then merges, closes the issue and moves on", async () => {
     const fixture = withPrs();
     const { gitea, engine, store, runner } = fixture;
@@ -136,7 +152,7 @@ describe("merging on green CI", () => {
     expect(gitea.issue(A, 1).state).toBe("closed");
     expect(gitea.labelNames(A, 1)).toEqual([]);
     expect(store.getWork(A, 1)?.state).toBe("done");
-    expect(gitea.commentsOn(A, 1).at(-1)).toBe("Merged #2. Done.");
+    expect(gitea.commentsOn(A, 1).at(-1)).toContain("Merged #2. Done.");
     expect(runner.requests).toHaveLength(1);
 
     // The next assigned issue is picked up on the following poll.

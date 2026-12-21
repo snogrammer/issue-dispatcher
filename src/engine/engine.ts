@@ -32,7 +32,9 @@ import { CiQueue } from "./ci-queue.js";
 import { Governor, type Observation } from "./governor.js";
 import { KeyedLock } from "./lock.js";
 import { orderCandidates, orderPullCandidates, priorityRank } from "./pickup.js";
+import { postDigest } from "./digest.js";
 import { QuestionDesk } from "./questions.js";
+import { updateStatus, type Stage, type TimelineEntry } from "./status-comment.js";
 import { resolveRepos, type SkippedRepo, type WatchedRepo } from "./repos.js";
 import { prodAccess } from "../prod-api.js";
 import { describeChecks } from "../workspace/checks.js";
@@ -67,6 +69,7 @@ export type EngineGitea = Pick<
   | "getPull"
   | "listComments"
   | "createComment"
+  | "editComment"
   | "listDependencies"
   | "listLabels"
   | "createLabel"
@@ -288,6 +291,17 @@ export class Engine {
       } catch (error) {
         this.log.error("reconcile failed", { repo: repo.fullName, error });
       }
+    }
+    try {
+      await postDigest({
+        config: this.config,
+        store: this.store,
+        gitea: this.gitea,
+        now: this.now(),
+        log: this.log,
+      });
+    } catch (error) {
+      this.log.error("digest failed", { error });
     }
     for (const sweep of this.deps.sweeps ?? []) {
       if (this.stopping) return;
@@ -636,9 +650,10 @@ export class Engine {
       fixAttempts: 0,
     });
     this.log.info("picked up pull request", { repo: repo.fullName, pull: issue.number, branch });
-    await this.gitea.createComment(
-      repo.ref,
+    await this.status(
+      repo,
       issue.number,
+      "in review",
       `Picked up by ${this.config.gitea.botUsername}. I'll fix merge conflicts and failing CI on \`${branch}\`, and merge it once CI passes.`,
     );
   }
@@ -656,9 +671,10 @@ export class Engine {
     const work = this.store.claim(repo.fullName, issue.number, { state: "working", branch });
     const context: WorkContext = { repo, issue: { ...issue, labels }, work };
     this.log.info("picked up issue", { repo: repo.fullName, issue: issue.number, branch });
-    await this.gitea.createComment(
-      repo.ref,
+    await this.status(
+      repo,
       issue.number,
+      "working",
       `Picked up by ${this.config.gitea.botUsername}. Working on \`${branch}\`.`,
     );
     this.startRun(context, "implement");
@@ -676,9 +692,10 @@ export class Engine {
     this.log.info("stopped work", { repo: repo.fullName, issue: number, reason });
     if (issue === undefined) return;
     await this.removeStateLabels(repo, issue.number, issue.labels);
-    await this.gitea.createComment(
-      repo.ref,
+    await this.status(
+      repo,
       issue.number,
+      "stopped",
       `Stopped: ${reason}. Any open PRs were left as they are.`,
     );
   }
@@ -956,9 +973,10 @@ export class Engine {
             result.kind === "auth_failed"
               ? `Claude Code can't authenticate (${result.error ?? "unknown error"}); check CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY. Retrying`
               : "Claude's usage limit was reached. Work continues";
-          await this.gitea.createComment(
-            context.repo.ref,
+          await this.status(
+            context.repo,
             context.issue.number,
+            "paused",
             `Paused: ${why} after ${limit.pausedUntil.toISOString()}.`,
           );
         }
@@ -1002,14 +1020,54 @@ export class Engine {
       );
       return;
     }
-    if (filed.added > 0) {
-      await this.gitea.createComment(
-        context.repo.ref,
+    const deferred = filed.deferred ?? [];
+    if (deferred.length > 0) {
+      this.store.addDigestItems(
+        context.repo.fullName,
         context.issue.number,
-        `Added ${String(filed.added)} question${filed.added === 1 ? "" : "s"} for @${this.config.humanReviewer} to ${where}. Work continues.`,
+        context.issue.title,
+        deferred.map((item) => ({ key: item.key, json: JSON.stringify(item) })),
       );
     }
     await this.lifecycle.afterRun(context, phase, report, workspace, this.actions());
+  }
+
+  /**
+   * Edit the issue's status comment (#90), posting it the first time. A
+   * failure here is logged, never fatal: the status is a courtesy, and the
+   * labels and the store carry the real state.
+   */
+  private async status(
+    repo: Pick<WatchedRepo, "ref" | "fullName">,
+    issue: number,
+    stage: Stage,
+    message: string,
+  ): Promise<void> {
+    try {
+      const saved = this.store.getStatusComment(repo.fullName, issue);
+      const next = await updateStatus(this.gitea, {
+        ref: repo.ref,
+        issue,
+        botLogin: this.config.gitea.botUsername,
+        state: {
+          commentId: saved.commentId,
+          timeline: JSON.parse(saved.timeline) as TimelineEntry[],
+        },
+        stage,
+        message,
+        now: this.now(),
+      });
+      if (next.commentId !== null) {
+        this.store.saveStatusComment(
+          repo.fullName,
+          issue,
+          next.commentId,
+          JSON.stringify(next.timeline),
+        );
+      }
+    } catch (error) {
+      this.log.warn("status comment failed", { repo: repo.fullName, issue, error });
+    }
   }
 
   /**
@@ -1039,9 +1097,10 @@ export class Engine {
 
     const next = await this.setState(context, phase === "implement" ? "working" : "in-review");
     await this.questions.resolve(next, answers);
-    await this.gitea.createComment(
-      next.repo.ref,
+    await this.status(
+      next.repo,
       next.issue.number,
+      phase === "implement" ? "working" : "in review",
       `Answers received on #${String(answers.issue.number)}. Continuing.`,
     );
     this.log.info("resumed with answers", {
@@ -1061,11 +1120,12 @@ export class Engine {
         ...context,
         work: this.store.updateWork(context.repo.fullName, context.issue.number, patch),
       }),
-      comment: async (context, body) => {
-        await this.gitea.createComment(context.repo.ref, context.issue.number, body);
+      status: async (context, stage, message) => {
+        await this.status(context.repo, context.issue.number, stage, message);
       },
       block: async (context, reason) => {
         const next = await this.setState(context, "blocked");
+        await this.status(next.repo, next.issue.number, "blocked", reason);
         const { labelPrefix, humanReviewer, gitea } = this.config;
         await this.gitea.createComment(
           next.repo.ref,

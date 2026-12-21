@@ -169,6 +169,13 @@ export class GiteaClient {
     });
   }
 
+  /** Replace a comment's body (the dispatcher's status comment, #90). */
+  editComment({ owner, name }: RepoRef, commentId: number, body: string): Promise<Comment> {
+    return this.http.request("PATCH", p`/repos/${owner}/${name}/issues/comments/${commentId}`, {
+      body: { body },
+    });
+  }
+
   /** Record that `index` is blocked by `blocker` (Gitea issue dependency). */
   async addDependency(
     { owner, name }: RepoRef,

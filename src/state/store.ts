@@ -207,6 +207,15 @@ interface BugsinkLinkRow {
   updated_at: string;
 }
 
+/** A queued digest item: `item` is the JSON of a questions Item. */
+export interface DigestRow {
+  id: number;
+  repo: string;
+  issue: number;
+  issueTitle: string;
+  item: string;
+}
+
 /** What intake did with alerts, per class (bugsink/triage.ts). */
 export type TriageCounts = Record<"filed" | "config" | "ignored" | "burst", number>;
 
@@ -814,6 +823,76 @@ export class StateStore {
       .all(sinceDay) as { class: keyof TriageCounts; total: number }[];
     for (const row of rows) if (row.class in counts) counts[row.class] = row.total;
     return counts;
+  }
+
+  // --- Status comments and the digest (#90) ---------------------------------
+
+  getStatusComment(repo: string, issue: number): { commentId: number | null; timeline: string } {
+    const row = this.db
+      .prepare("SELECT comment_id, timeline FROM status_comment WHERE repo = ? AND issue = ?")
+      .get(repo, issue) as { comment_id: number | null; timeline: string } | undefined;
+    return { commentId: row?.comment_id ?? null, timeline: row?.timeline ?? "[]" };
+  }
+
+  saveStatusComment(repo: string, issue: number, commentId: number, timeline: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO status_comment (repo, issue, comment_id, timeline) VALUES (?, ?, ?, ?)
+         ON CONFLICT (repo, issue) DO UPDATE SET comment_id = excluded.comment_id,
+           timeline = excluded.timeline`,
+      )
+      .run(repo, issue, commentId, timeline);
+  }
+
+  /** Queue items for the daily digest; an item already queued for the issue is skipped. */
+  addDigestItems(
+    repo: string,
+    issue: number,
+    issueTitle: string,
+    items: readonly { key: string; json: string }[],
+  ): number {
+    const insert = this.db.prepare(
+      `INSERT OR IGNORE INTO digest_item (repo, issue, issue_title, key, item, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    const now = this.timestamp();
+    let added = 0;
+    for (const item of items) {
+      added += insert.run(repo, issue, issueTitle, item.key, item.json, now).changes;
+    }
+    return added;
+  }
+
+  pendingDigest(): DigestRow[] {
+    return this.db
+      .prepare(
+        `SELECT id, repo, issue, issue_title AS issueTitle, item FROM digest_item
+         WHERE posted_at IS NULL ORDER BY repo, issue, id`,
+      )
+      .all() as DigestRow[];
+  }
+
+  markDigestPosted(ids: readonly number[]): void {
+    const mark = this.db.prepare("UPDATE digest_item SET posted_at = ? WHERE id = ?");
+    const now = this.timestamp();
+    this.db.transaction(() => {
+      for (const id of ids) mark.run(now, id);
+    })();
+  }
+
+  getSetting(key: string): string | undefined {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as
+      { value: string } | undefined;
+    return row?.value;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO settings (key, value) VALUES (?, ?)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(key, value);
   }
 
   // --- Settings -------------------------------------------------------------

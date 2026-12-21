@@ -128,8 +128,9 @@ class PrLifecycle implements Lifecycle {
         fixAttempts: 0,
       });
       next = await actions.setState(next, "in-review");
-      await actions.comment(
+      await actions.status(
         next,
+        "in review",
         `Opened #${String(pull.number)}. It merges automatically once CI passes.${checks.note ? `\n\n${checks.note}` : ""}\n\n${report.summary}`,
       );
       return;
@@ -338,8 +339,9 @@ class PrLifecycle implements Lifecycle {
         mergedSha: sha,
         mergedAt: this.now().toISOString(),
       });
-      await actions.comment(
+      await actions.status(
         current,
+        "deploying",
         `Merged #${String(pull.number)} as ${sha.slice(0, 7)}. Following it to production before closing this issue.`,
       );
     }
@@ -416,7 +418,7 @@ class PrLifecycle implements Lifecycle {
   /** Close the issue, then release the slot: if we crash in between, it can't be redone. */
   private async done(context: WorkContext, message: string, actions: EngineActions): Promise<void> {
     const { repo } = context;
-    await actions.comment(context, message);
+    await actions.status(context, "done", message);
     if (context.issue.state === "open") {
       await this.gitea.closeIssue(repo.ref, context.issue.number);
     }
