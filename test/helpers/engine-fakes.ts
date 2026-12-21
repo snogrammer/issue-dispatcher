@@ -9,6 +9,7 @@ import { loadConfig } from "../../src/config/load.js";
 import { Engine } from "../../src/engine/engine.js";
 import type { Lifecycle, WorkspaceLike } from "../../src/engine/lifecycle.js";
 import { StateStore } from "../../src/state/store.js";
+import type { ChecksOutcome, ContractLoad } from "../../src/workspace/checks.js";
 import type { ToolchainResult } from "../../src/workspace/toolchain.js";
 import { FakeGitea } from "./fake-gitea.js";
 
@@ -108,6 +109,12 @@ export class FakeWorkspace implements WorkspaceLike {
   /** What ensureToolchain returns. */
   toolchain: ToolchainResult = { env: {}, problems: [] };
   stuck = false;
+  /** Commits the work branch has over the base; 0 means a fresh branch on the base. */
+  ahead = 0;
+  /** The repo's check contract, and what each runChecks returns in turn (the last repeats). */
+  contractLoad: ContractLoad = { kind: "none" };
+  checkOutcomes: ChecksOutcome[] = [];
+  checkRuns = 0;
   private counter = 0;
 
   constructor(
@@ -146,7 +153,20 @@ export class FakeWorkspace implements WorkspaceLike {
   }
 
   commitsAhead(): Promise<number> {
-    return Promise.resolve(1);
+    return Promise.resolve(this.ahead);
+  }
+
+  contract(): ContractLoad {
+    return this.contractLoad;
+  }
+
+  runChecks(): Promise<ChecksOutcome> {
+    if (this.contractLoad.kind === "none") return Promise.resolve({ kind: "none" });
+    const outcome =
+      this.checkOutcomes[Math.min(this.checkRuns, this.checkOutcomes.length - 1)] ??
+      ({ kind: "passed", steps: [] } as const);
+    this.checkRuns += 1;
+    return Promise.resolve(outcome);
   }
 }
 

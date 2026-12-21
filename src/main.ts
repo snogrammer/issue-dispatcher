@@ -70,6 +70,7 @@ export function createApp(
           userName: config.git.userName,
           userEmail: config.git.userEmail,
           labelPrefix: config.labelPrefix,
+          testServices: config.toolchain.testServices,
           ...(config.toolchain.autoInstall
             ? { toolchain: { timeoutMs: config.toolchain.installTimeoutMin * 60_000 } }
             : {}),

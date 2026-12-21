@@ -34,6 +34,7 @@ import { KeyedLock } from "./lock.js";
 import { orderCandidates, orderPullCandidates, priorityRank } from "./pickup.js";
 import { QuestionDesk } from "./questions.js";
 import { resolveRepos, type SkippedRepo, type WatchedRepo } from "./repos.js";
+import { describeChecks } from "../workspace/checks.js";
 
 /**
  * The dispatcher's main loop. Every poll it walks the watched repos; each
@@ -765,6 +766,8 @@ export class Engine {
     for (const label of ignored) log.warn("ignoring routing label", { label });
 
     let result: ClaudeRunResult;
+    /** Set when the base commit already fails the repo's check contract. */
+    let baselineFailure: string | undefined;
     const runId = this.store.startRun({
       repo: name,
       issue: issue.number,
@@ -778,6 +781,17 @@ export class Engine {
       await workspace.prepare(branch, repo.defaultBranch);
       const toolchain = await workspace.ensureToolchain();
       for (const problem of toolchain.problems) log.warn("toolchain install failed", { problem });
+      const contract = workspace.contract();
+      if (
+        contract.kind !== "none" &&
+        phase === "implement" &&
+        !resume &&
+        (await workspace.commitsAhead(branch, repo.defaultBranch)) === 0
+      ) {
+        // A red base is the environment's problem, not the issue's: don't spend a run on it (#86).
+        const baseline = await workspace.runChecks();
+        if (baseline.kind !== "passed") baselineFailure = describeChecks(baseline);
+      }
       const prompt: PromptContext = {
         issue: {
           repo: name,
@@ -790,7 +804,11 @@ export class Engine {
         baseBranch: repo.defaultBranch,
         toolchainProblems: toolchain.problems,
         testServices: this.config.toolchain.testServices,
+        ...(contract.kind === "found"
+          ? { checkSteps: contract.contract.steps.map(({ name, run }) => ({ name, run })) }
+          : {}),
       };
+      if (baselineFailure !== undefined) throw new BaselineFailed(baselineFailure);
       log.info("run started", { model: route.model, effort: route.effort, resume });
       result = await this.deps.runClaude({
         phase,
@@ -808,7 +826,10 @@ export class Engine {
         kind: "error",
         sessionId,
         stderrTail: "",
-        error: `could not prepare the run: ${error instanceof Error ? error.message : String(error)}`,
+        error:
+          error instanceof BaselineFailed
+            ? "the base commit fails the repo's check contract"
+            : `could not prepare the run: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
     this.store.finishRun(runId, {
@@ -819,6 +840,20 @@ export class Engine {
       outputTokens: result.outputTokens,
       error: result.error,
     });
+    if (baselineFailure !== undefined) {
+      log.warn("baseline checks failed; blocking without a run", { repo: name });
+      const failure = baselineFailure;
+      await this.lock.run(name, async () => {
+        if (run.cancelled || this.stopping) return;
+        const work = this.store.getWork(name, issue.number);
+        if (work === undefined || this.store.activeIssue(name) !== issue.number) return;
+        await this.actions().block(
+          { repo, issue, work },
+          `The repo's check contract already fails on \`${repo.defaultBranch}\`, before any change, so this looks like an environment problem rather than something to fix in this issue. No Claude run was started.\n\n${failure}\n\nFix the base branch or the environment (toolchain, \`TEST_SERVICES\`), then unblock the issue.`,
+        );
+      });
+      return;
+    }
     const limit = this.governor.observe(result);
     log.info("run finished", { kind: result.kind, costUsd: result.costUsd, error: result.error });
 
@@ -1099,6 +1134,11 @@ export class Engine {
 
 function labelNames(labels: Label[]): string[] {
   return labels.map((label) => label.name);
+}
+
+/** Thrown inside executeRun to skip the Claude run when the baseline is red. */
+class BaselineFailed extends Error {
+  override name = "BaselineFailed";
 }
 
 function runExit(result: ClaudeRunResult): RunExit {

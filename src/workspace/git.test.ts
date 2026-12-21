@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -162,6 +162,31 @@ describe("Workspace", () => {
     expect(error).toBeInstanceOf(GitError);
     expect((error as Error).message).toMatch(/^git checkout failed: /);
     expect((error as Error).message).not.toContain(TOKEN);
+  });
+});
+
+describe("check contract", () => {
+  it("runs the contract without the dispatcher's secrets in the environment", async () => {
+    const { workspace } = setup();
+    await workspace.prepare("claude/7-x", "main");
+    expect(await workspace.runChecks()).toEqual({ kind: "none" });
+
+    mkdirSync(path.join(workspace.dir, ".dispatcher"));
+    writeFileSync(
+      path.join(workspace.dir, ".dispatcher/checks.yml"),
+      'steps:\n  - name: secrets\n    run: test -z "$GITEA_TOKEN" && test -z "$CLAUDE_CODE_OAUTH_TOKEN"\n',
+    );
+    const saved = { gitea: process.env.GITEA_TOKEN, claude: process.env.CLAUDE_CODE_OAUTH_TOKEN };
+    process.env.GITEA_TOKEN = "gitea-secret-value";
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "claude-secret-value";
+    try {
+      expect(await workspace.runChecks()).toMatchObject({ kind: "passed" });
+    } finally {
+      if (saved.gitea === undefined) delete process.env.GITEA_TOKEN;
+      else process.env.GITEA_TOKEN = saved.gitea;
+      if (saved.claude === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+      else process.env.CLAUDE_CODE_OAUTH_TOKEN = saved.claude;
+    }
   });
 });
 

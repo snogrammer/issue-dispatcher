@@ -6,6 +6,7 @@ import { GiteaError } from "../gitea/http.js";
 import type { CombinedStatus, PullRequest, WorkflowRun } from "../gitea/types.js";
 import { silentLogger, type Logger } from "../log.js";
 import {
+  blockForChecks,
   blockForReport,
   type EngineActions,
   type Lifecycle,
@@ -98,6 +99,8 @@ class PrLifecycle implements Lifecycle {
     actions: EngineActions,
   ): Promise<void> {
     if (await blockForReport(context, phase, report, actions)) return;
+    const checks = await blockForChecks(context, phase, workspace, actions);
+    if (checks.blocked) return;
 
     const pushed = await workspace.push(
       context.issue.number,
@@ -116,7 +119,7 @@ class PrLifecycle implements Lifecycle {
       next = await actions.setState(next, "in-review");
       await actions.comment(
         next,
-        `Opened #${String(pull.number)}. It merges automatically once CI passes.\n\n${report.summary}`,
+        `Opened #${String(pull.number)}. It merges automatically once CI passes.${checks.note ? `\n\n${checks.note}` : ""}\n\n${report.summary}`,
       );
       return;
     }

@@ -30,6 +30,8 @@ export interface PromptContext {
   toolchainProblems?: string[];
   /** Services running next to the dispatcher for tests, as URLs (#58). */
   testServices?: string[];
+  /** The repo's check contract (`.dispatcher/checks.yml`), when it has one (#86). */
+  checkSteps?: { name: string; run: string }[];
 }
 
 export interface CiFailure {
@@ -56,7 +58,7 @@ How your work ships:
 
 So:
 - Write or update tests that would fail if the change were wrong.
-- Before finishing, run the same checks the repo's CI runs (its .gitea/workflows or .github/workflows files are the reference: tests, linters, formatters, type checks, builds) on your final commit, and fix what fails. Run all of them, including the ones for parts of the repo you didn't touch. Report each one under "checks".
+${checksRule(context)}
 - Never skip, delete or weaken tests, CI workflows, lint rules or type checks to get green.
 - Keep changes small and focused on the issue. Work on the single branch ${branch}: each issue ships as one PR. If the work is too large for one PR, do a self-contained first part and list the rest under "followups"; the next part starts after this PR merges.
 - The dispatcher adds the issue link to each PR body; don't write "Closes #N" or similar yourself.
@@ -75,6 +77,16 @@ Open questions:
 - All of these go into one questions issue for the human, so keep each title short and specific.
 
 Your final answer is the structured report. Report the branch with your commits, with a PR title and description.`;
+}
+
+function checksRule(context: PromptContext): string {
+  const steps = context.checkSteps ?? [];
+  if (steps.length === 0) {
+    return `- Before finishing, run the same checks the repo's CI runs (its .gitea/workflows or .github/workflows files are the reference: tests, linters, formatters, type checks, builds) on your final commit, and fix what fails. Run all of them, including the ones for parts of the repo you didn't touch. Report each one under "checks".`;
+  }
+  return `- This repo declares its checks in .dispatcher/checks.yml, and CI runs the same ones. Before finishing, run these steps in order on your final commit and fix what fails, then report each one under "checks":
+${steps.map((step) => `  - ${step.name}: \`${step.run}\``).join("\n")}
+- The dispatcher runs these steps itself before pushing; if any fails, nothing is pushed.`;
 }
 
 function servicesNote(context: PromptContext): string {

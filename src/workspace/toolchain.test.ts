@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -15,6 +15,7 @@ import {
 function checkout(files: Record<string, string>): string {
   const dir = mkdtempSync(path.join(tmpdir(), "toolchain-"));
   for (const [name, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), content);
   }
   return dir;
@@ -63,6 +64,18 @@ describe("readPins", () => {
       { tool: "python", version: "3.11.9", source: ".tool-versions" },
       { tool: "ruby", version: "3.3.6", source: ".ruby-version" },
       { tool: "nodejs", version: "latest:22", source: ".nvmrc" },
+    ]);
+  });
+
+  it("takes pins from the check contract for tools no version file pins", () => {
+    const dir = checkout({
+      ".node-version": "22.23.3\n",
+      ".dispatcher/checks.yml":
+        "toolchain:\n  nodejs: '20.1.0'\n  python: '3.12'\nsteps:\n  - name: test\n    run: 'true'\n",
+    });
+    expect(readPins(dir)).toEqual([
+      { tool: "nodejs", version: "22.23.3", source: ".node-version" },
+      { tool: "python", version: "latest:3.12", source: ".dispatcher/checks.yml" },
     ]);
   });
 

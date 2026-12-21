@@ -5,6 +5,7 @@ import type { Phase } from "../config/schema.js";
 import type { Issue } from "../gitea/types.js";
 import type { Escalation } from "./questions.js";
 import type { IssueWork, WorkPatch } from "../state/store.js";
+import { describeChecks } from "../workspace/checks.js";
 import type { Workspace } from "../workspace/git.js";
 import type { WatchedRepo } from "./repos.js";
 
@@ -24,7 +25,14 @@ export interface WorkContext {
 
 export type WorkspaceLike = Pick<
   Workspace,
-  "dir" | "prepare" | "ensureToolchain" | "push" | "isClean" | "commitsAhead"
+  | "dir"
+  | "prepare"
+  | "ensureToolchain"
+  | "push"
+  | "isClean"
+  | "commitsAhead"
+  | "contract"
+  | "runChecks"
 >;
 
 export interface RunDetails {
@@ -121,12 +129,35 @@ export async function blockForReport(
 }
 
 /**
+ * Run the repo's check contract on Claude's commits before they're pushed
+ * (#86). Claude's own report of its checks isn't enough when the repo says
+ * exactly what green means. Blocks if the contract fails; otherwise returns
+ * a note for the comment (empty when the contract passed).
+ */
+export async function blockForChecks(
+  context: WorkContext,
+  phase: Phase,
+  workspace: WorkspaceLike,
+  actions: EngineActions,
+): Promise<{ blocked: true } | { blocked: false; note: string }> {
+  const outcome = await workspace.runChecks();
+  if (outcome.kind === "none") return { blocked: false, note: describeChecks(outcome) };
+  if (outcome.kind === "passed") return { blocked: false, note: "" };
+  await actions.block(
+    context,
+    `The ${phase} round's commits failed the repo's check contract, so nothing was pushed.\n\n${describeChecks(outcome)}`,
+  );
+  return { blocked: true };
+}
+
+/**
  * Minimal lifecycle: push what Claude committed and hand over for review,
  * without opening PRs. Useful for tests and for running without auto-merge.
  */
 export const basicLifecycle: Lifecycle = {
   async afterRun(context, phase, report, workspace, actions) {
     if (await blockForReport(context, phase, report, actions)) return;
+    if ((await blockForChecks(context, phase, workspace, actions)).blocked) return;
     const pushed = await workspace.push(
       context.issue.number,
       report.branches.map((branch) => branch.name),

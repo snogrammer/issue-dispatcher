@@ -11,7 +11,10 @@
    a computer. Pull requests are picked up before issues.
 
 2. **Claude implements it** on `claude/<n>-<slug>` and commits, after running
-   the repo's checks (whatever its CI runs) locally. The repo's pinned
+   the repo's checks locally: the steps in its `.dispatcher/checks.yml`
+   ([check contract](checks.md)), or else whatever its CI runs. With a
+   contract, the dispatcher first runs it on the base commit (a red base
+   blocks the issue without a Claude run) and runs it again before pushing. The repo's pinned
    language versions are installed first (see
    [deploy.md](deploy.md#project-toolchains)). The dispatcher pushes only if
    every check Claude reports passed; otherwise the issue is blocked with the
