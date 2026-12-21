@@ -237,3 +237,99 @@ describe("fix, regression and freeze", () => {
     expect(fixture.gitea.commentsOn(A, 1).at(-1)).toContain("after 1 fix,");
   });
 });
+
+describe("triage", () => {
+  const OTHER_ID = "0d6c1b51-1b3a-4f8e-9a51-6b1f0c2a9e11";
+
+  it("files configuration errors for the human, not the bot", async () => {
+    const fixture = withDesk();
+    await fixture.send(
+      alert("NEW", {
+        title: "ImproperlyConfigured: STRIPE_KEY is not configured",
+        calculated_type: "ImproperlyConfigured",
+        calculated_value: "STRIPE_KEY is not configured",
+      }),
+    );
+    const [issue] = fixture.gitea.filedIssues(A);
+    expect(issue?.title).toBe(
+      "Bugsink (config): ImproperlyConfigured: STRIPE_KEY is not configured",
+    );
+    expect(issue?.assignees?.map((user) => user.login)).toEqual([REVIEWER]);
+    expect(issue?.body).toContain("configuration or secret problem");
+    expect(fixture.gitea.labelNames(A, issue?.number ?? 0)).toEqual(["bugsink", "bugsink:config"]);
+    expect(fixture.store.triageCounts("2000-01-01")).toMatchObject({ config: 1, filed: 0 });
+
+    // It stays with the human: the bot never picks it up.
+    await cycle(fixture.engine);
+    expect(fixture.runner.requests).toHaveLength(0);
+  });
+
+  it("drops alerts that match a project's ignore pattern", async () => {
+    const fixture = withDesk();
+    fixture.config.bugsink.triage.projects["4"] = {
+      configPatterns: [],
+      ignorePatterns: ["^DataQualityCheck"],
+    };
+    await fixture.send(
+      alert("NEW", { calculated_type: "DataQualityCheck", calculated_value: "row count low" }),
+    );
+    expect(fixture.gitea.filedIssues(A)).toHaveLength(0);
+    expect(fixture.store.getBugsinkLink(ISSUE_ID)).toBeUndefined();
+    expect(fixture.store.triageCounts("2000-01-01")).toMatchObject({ ignored: 1 });
+
+    // Other projects aren't affected by project 4's list.
+    fixture.config.bugsink.projects["7"] = A;
+    await fixture.send(
+      alert("NEW", {
+        id: OTHER_ID,
+        project: 7,
+        calculated_type: "DataQualityCheck",
+        calculated_value: "row count low",
+      }),
+    );
+    expect(fixture.gitea.filedIssues(A)).toHaveLength(1);
+  });
+
+  it("collapses a burst with one root cause onto one issue", async () => {
+    const fixture = withDesk();
+    await fixture.send(
+      alert("NEW", {
+        calculated_type: "TimeoutError",
+        calculated_value: "fetch /orders/123 took 30s",
+      }),
+    );
+    fixture.later();
+    await fixture.send(
+      alert("NEW", {
+        id: OTHER_ID,
+        friendly_id: "MOONEXT-2",
+        calculated_type: "TimeoutError",
+        calculated_value: "fetch /orders/456 took 31s",
+      }),
+    );
+    const filed = fixture.gitea.filedIssues(A);
+    expect(filed).toHaveLength(1);
+    const number = filed[0]?.number ?? 0;
+    expect(fixture.gitea.commentsOn(A, number).at(-1)).toContain(
+      "which looks like the same root cause",
+    );
+    expect(fixture.store.getBugsinkLink(OTHER_ID)).toMatchObject({ issue: number, state: "open" });
+    expect(fixture.store.triageCounts("2000-01-01")).toMatchObject({ filed: 1, burst: 1 });
+
+    // Both resolve when the fix is done.
+    await fixAndMerge(fixture, "sha-1");
+    fixture.later();
+    await cycle(fixture.engine);
+    expect(fixture.bugsink.calls).toEqual(
+      expect.arrayContaining([`resolve ${ISSUE_ID}`, `resolve ${OTHER_ID}`]),
+    );
+  });
+
+  it("files separately once the burst window has passed", async () => {
+    const fixture = withDesk();
+    await fixture.send(alert("NEW"));
+    fixture.clock.now = new Date(fixture.clock.now.getTime() + 31 * 60_000);
+    await fixture.send(alert("NEW", { id: OTHER_ID }));
+    expect(fixture.gitea.filedIssues(A)).toHaveLength(2);
+  });
+});

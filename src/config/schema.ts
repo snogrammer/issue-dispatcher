@@ -2,6 +2,8 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { DEFAULT_CONFIG_PATTERNS, isValidPattern } from "../bugsink/triage.js";
+
 /**
  * Shape and validation of the dispatcher's configuration. Objects are strict so
  * a typo in the YAML file fails at startup instead of being silently ignored.
@@ -77,6 +79,9 @@ export const deployTarget = z.strictObject({
 });
 
 export type DeployTarget = z.infer<typeof deployTarget>;
+
+/** A case-insensitive regular expression, checked at load. */
+const triagePattern = z.string().min(1).refine(isValidPattern, "not a valid regular expression");
 
 export const configSchema = z
   .strictObject({
@@ -262,6 +267,28 @@ export const configSchema = z
         enabled: z.boolean().default(true),
         /** Regressions after a bot fix that get another attempt before the issue is frozen. */
         maxRegressions: z.int().min(0).default(1),
+        /** Triage before filing (#89, docs/bugsink.md): config errors, deny-list, bursts. */
+        triage: z
+          .strictObject({
+            /** Errors a human fixes by setting a value; replaces the built-in list. */
+            configPatterns: z.array(triagePattern).default([...DEFAULT_CONFIG_PATTERNS]),
+            /** Errors to acknowledge and drop, in every project. */
+            ignorePatterns: z.array(triagePattern).default([]),
+            /** Alerts with the same signature within this window share one issue. */
+            burstWindowMin: z.int().min(0).default(30),
+            /** Per Bugsink project id: patterns added to the global ones, and its own window. */
+            projects: z
+              .record(
+                z.string().regex(/^\d+$/, "expected a Bugsink project id"),
+                z.strictObject({
+                  configPatterns: z.array(triagePattern).default([]),
+                  ignorePatterns: z.array(triagePattern).default([]),
+                  burstWindowMin: z.int().min(0).optional(),
+                }),
+              )
+              .default({}),
+          })
+          .prefault({}),
       })
       .prefault({}),
   })

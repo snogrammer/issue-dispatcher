@@ -154,6 +154,12 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
     help: "File Gitea issues from Bugsink alerts; off, alerts are ignored",
   },
   {
+    key: "bugsink.triage",
+    type: "json",
+    group: "Bugsink",
+    help: "Triage before filing: configPatterns (for the human), ignorePatterns (dropped), burstWindowMin, projects.<id> (docs/bugsink.md)",
+  },
+  {
     key: "bugsink.maxRegressions",
     type: "int",
     group: "Bugsink",

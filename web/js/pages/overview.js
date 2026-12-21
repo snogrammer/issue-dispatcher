@@ -39,6 +39,7 @@ export async function overviewPage() {
     waiting: vital("Waiting"),
     day: vital("Spend 24h", "money"),
     week: vital("Spend 7d", "money"),
+    alerts: vital("Alerts 7d"),
   };
   const healthPill = h("span", { class: "deck-health" });
   const lastPoll = h("span", { class: "deck-poll" });
@@ -132,6 +133,15 @@ export async function overviewPage() {
     vitals.day.sub.textContent = runCount(costs.last24h.runs);
     tween(vitals.week.value, costs.last7d.costUsd, usd);
     vitals.week.sub.textContent = runCount(costs.last7d.runs);
+
+    // Bugsink triage: shown once intake has seen an alert.
+    const triage = status.bugsink?.last7d ?? { filed: 0, config: 0, ignored: 0, burst: 0 };
+    const alerts = triage.filed + triage.config + triage.ignored + triage.burst;
+    vitals.alerts.el.hidden = alerts === 0;
+    tween(vitals.alerts.value, alerts, int);
+    vitals.alerts.sub.textContent = `${triage.filed} filed · ${triage.config} config · ${triage.burst} burst · ${triage.ignored} ignored`;
+    vitals.alerts.el.title =
+      "Bugsink alerts in the last 7 days: filed for the bot, filed as configuration for a human, folded into an earlier issue's burst, or dropped by an ignore pattern.";
 
     board.update(status);
 
