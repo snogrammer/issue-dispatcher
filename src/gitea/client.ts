@@ -121,6 +121,11 @@ export class GiteaClient {
     return this.http.paginate(p`/users/${user}/repos`);
   }
 
+  /** Every repo the token's owner can work on: their own, their orgs', and as a collaborator. */
+  listAccessibleRepos(): Promise<Repository[]> {
+    return this.http.paginate("/user/repos");
+  }
+
   // --- Issues ---------------------------------------------------------------
 
   listIssues({ owner, name }: RepoRef, filter: ListIssuesFilter = {}): Promise<Issue[]> {

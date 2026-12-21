@@ -1940,6 +1940,17 @@
     flex: none;
     white-space: nowrap;
   }
+  .setup {
+    display: grid;
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .setup > .card {
+    min-width: 0;
+  }
+  .setup .filters {
+    align-items: center;
+  }
   .skipped h2 {
     margin-bottom: 8px;
   }

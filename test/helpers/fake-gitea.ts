@@ -289,6 +289,10 @@ export class FakeGitea implements EngineGitea {
     return repo ? Promise.resolve(repo) : Promise.reject(notFound("GET", `/repos/${key(ref)}`));
   }
 
+  listAccessibleRepos(): Promise<Repository[]> {
+    return Promise.resolve([...this.repos.values()]);
+  }
+
   listOrgRepos(org: string): Promise<Repository[]> {
     return Promise.resolve([...this.repos.values()].filter((repo) => repo.owner.login === org));
   }

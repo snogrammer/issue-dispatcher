@@ -6,6 +6,9 @@ import type { Config } from "../config/schema.js";
 import { silentLogger, type LogBuffer, type Logger } from "../log.js";
 import type { StateStore } from "../state/store.js";
 import { LOGIN_DISABLED, type DashboardAuth } from "./auth.js";
+import type { Discovery } from "./discovery.js";
+import { handleProjectsApi } from "./projects-api.js";
+import { HttpError, isObject, ok, readJson, requireWrite, type Reply } from "./request.js";
 
 /**
  * The dashboard's JSON API under /api. Only the session check, login and
@@ -28,27 +31,12 @@ export interface ApiDeps {
   auth: DashboardAuth;
   configManager?: ConfigManager | undefined;
   control?: DashboardControl | undefined;
+  discovery?: Discovery | undefined;
   logs?: LogBuffer | undefined;
   log?: Logger | undefined;
   now?: (() => Date) | undefined;
 }
 
-export interface Reply {
-  code: number;
-  body: unknown;
-  headers?: Record<string, string>;
-}
-
-export class HttpError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const MAX_BODY_BYTES = 64 * 1024;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** Control actions offered on the overview page. */
@@ -69,6 +57,10 @@ export const API_ENDPOINTS = [
   "/api/activity",
   "/api/work/:owner/:repo/:issue",
   "/api/config",
+  "/api/discovery/repos",
+  "/api/discovery/bugsink",
+  "/api/projects/:owner/:repo/watch",
+  "/api/bugsink/projects/:id",
   ...ACTIONS.map((action) => `/api/actions/${action}`),
   "/api/logs",
   "/api/logs/stream",
@@ -197,13 +189,16 @@ export async function handleApi(
     const manager = deps.configManager;
     if (manager === undefined) throw new HttpError(404, "config editing is not available");
     if (method === "GET") return ok(manager.view());
-    if (method === "PUT") {
+    if (method === "PUT" || method === "PATCH") {
       requireWrite(deps, request);
       const body = await readJson(request);
-      const overrides = isObject(body) ? body.overrides : undefined;
+      const input = isObject(body) ? body : {};
       let changed: string[];
       try {
-        changed = manager.update(overrides);
+        changed =
+          method === "PUT"
+            ? manager.update(input.overrides)
+            : manager.patch(input.set ?? {}, stringList(input.reset));
       } catch (error) {
         if (error instanceof ConfigError) throw new HttpError(400, error.message);
         throw error;
@@ -212,6 +207,9 @@ export async function handleApi(
       return ok({ changed, config: manager.view() });
     }
   }
+
+  const project = await handleProjectsApi(deps, request, url);
+  if (project !== undefined) return project;
 
   const action = /^\/api\/actions\/([\w-]+)$/.exec(path)?.[1];
   if (action !== undefined && method === "POST") {
@@ -228,6 +226,12 @@ export async function handleApi(
   }
 
   return undefined;
+}
+
+function stringList(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
+  throw new HttpError(400, "reset must be a list of keys");
 }
 
 function runAction(deps: ApiDeps, action: (typeof ACTIONS)[number]): void {
@@ -251,33 +255,6 @@ function runAction(deps: ApiDeps, action: (typeof ACTIONS)[number]): void {
     case "poll-now":
       deps.control?.pollNow();
       return;
-  }
-}
-
-function requireWrite(deps: ApiDeps, request: IncomingMessage): void {
-  const result = deps.auth.authorizeWrite(request);
-  if (!result.ok) throw new HttpError(result.code, result.error);
-}
-
-function ok(body: unknown, headers?: Record<string, string>): Reply {
-  return headers === undefined ? { code: 200, body } : { code: 200, body, headers };
-}
-
-export async function readJson(request: IncomingMessage): Promise<unknown> {
-  const type = request.headers["content-type"] ?? "";
-  if (!type.startsWith("application/json")) throw new HttpError(415, "send application/json");
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = chunk as Buffer;
-    size += buffer.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, "request body too large");
-    chunks.push(buffer);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-  } catch {
-    throw new HttpError(400, "invalid JSON");
   }
 }
 
@@ -307,8 +284,4 @@ function intParam(query: URLSearchParams, name: string): number | undefined {
   if (value === undefined) return undefined;
   if (!/^\d+$/.test(value)) throw new HttpError(400, `${name} must be a whole number`);
   return Number(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { buildConfig, ConfigError, readConfigLayers } from "./load.js";
-import { applyConfig, ConfigManager, sourceOf, validateOverrides } from "./overrides.js";
+import {
+  applyConfig,
+  ConfigManager,
+  sourceOf,
+  validateOverrides,
+  type Overrides,
+} from "./overrides.js";
 
 const ENV = {
   GITEA_URL: "https://gitea.example.com",
@@ -55,7 +61,7 @@ describe("layering", () => {
     expect(() => buildConfig(layers(), { "rateLimit.backoffMaxMin": 1 })).toThrow(
       /RATE_LIMIT_BACKOFF_MAX_MIN/,
     );
-    expect(() => buildConfig(layers(), { repos: [], orgs: [] })).toThrow(/at least one repo/);
+    expect(() => buildConfig(layers(), { watchedRepos: ["a"] })).toThrow(/owner\/repo/);
   });
 
   it("leaves the layers untouched", () => {
@@ -117,5 +123,101 @@ describe("ConfigManager", () => {
       env: "POLL_INTERVAL_S",
     });
     expect(manager.view().configFile).toBe("/etc/dispatcher.yaml");
+  });
+});
+
+describe("ConfigManager project setup", () => {
+  function manage(
+    options: { env?: Record<string, string>; file?: string; overrides?: Overrides } = {},
+  ) {
+    const l = readConfigLayers({
+      env: { ...ENV, ...options.env },
+      readFile: () => options.file ?? FILE,
+    });
+    const overrides = validateOverrides(options.overrides ?? {});
+    const live = buildConfig(l, overrides);
+    const save = vi.fn();
+    const onChange = vi.fn();
+    const manager = new ConfigManager({ layers: l, live, overrides, save, onChange });
+    return { manager, live, save, onChange };
+  }
+
+  it("watches and unwatches a repo without touching env's list", () => {
+    const { manager, live, save, onChange } = manage();
+    expect(manager.setWatched("me/site.com", true)).toEqual(["watchedRepos"]);
+    expect(live.watchedRepos).toEqual(["me/site.com"]);
+    expect(live.repos).toEqual(["org/a"]);
+    expect(onChange).toHaveBeenCalledWith(["watchedRepos"]);
+    expect(manager.watchState("Me/Site.com")).toEqual({
+      watched: true,
+      pinned: false,
+      source: "dashboard",
+      key: "watchedRepos",
+    });
+    expect(manager.setWatched("me/site.com", true)).toEqual([]);
+    manager.setWatched("me/site.com", false);
+    expect(save).toHaveBeenLastCalledWith({ watchedRepos: [] });
+    expect(manager.watchState("me/site.com").watched).toBe(false);
+  });
+
+  it("pins repos selected by env or the file", () => {
+    const { manager } = manage({ env: { REPOS: "org/a,all/*", ORGS: "team" } });
+    expect(manager.watchState("org/a")).toMatchObject({ pinned: true, source: "env" });
+    expect(manager.watchState("all/x")).toMatchObject({ pinned: true, key: "repos" });
+    expect(manager.watchState("team/x")).toMatchObject({ pinned: true, key: "orgs" });
+    expect(() => manager.setWatched("org/a", false)).toThrow(/REPOS \(env\)/);
+    expect(() => manager.setWatched("team/x", false)).toThrow(/ORGS \(env\)/);
+
+    const fromFile = manage({ env: { REPOS: "" }, file: "repos: [org/f]" }).manager;
+    expect(fromFile.watchState("org/f")).toMatchObject({ pinned: true, source: "file" });
+  });
+
+  it("switches off a repo from a list saved on the Config page", () => {
+    const { manager, live } = manage({ overrides: { repos: ["org/x", "org/y"] } });
+    expect(manager.watchState("org/x")).toMatchObject({ pinned: false, source: "dashboard" });
+    manager.setWatched("org/x", false);
+    expect(live.repos).toEqual(["org/y"]);
+    manager.setWatched("org/y", false);
+    expect(live.repos).toEqual([]);
+  });
+
+  it("maps Bugsink projects under BUGSINK_PROJECTS, and applies it to the live config", () => {
+    const { manager, live, onChange } = manage({
+      env: { BUGSINK_PROJECTS: "4=org/a" },
+      overrides: { "bugsink.projectMap": { 4: "org/other" } },
+    });
+    // env wins for an id in both.
+    expect(live.bugsink.projects).toEqual({ 4: "org/a" });
+    manager.mapBugsinkProject("5", "me/site.com");
+    expect(live.bugsink.projects).toEqual({ 4: "org/a", 5: "me/site.com" });
+    expect(onChange).toHaveBeenCalledWith(["bugsink.projectMap", "bugsink.projects"]);
+    expect(manager.bugsinkMapping()).toEqual({
+      4: { repo: "org/a", pinned: true, source: "env" },
+      5: { repo: "me/site.com", pinned: false, source: "dashboard" },
+    });
+    expect(() => manager.mapBugsinkProject("4", null)).toThrow(/BUGSINK_PROJECTS/);
+    manager.mapBugsinkProject("5", null);
+    expect(live.bugsink.projects).toEqual({ 4: "org/a" });
+  });
+
+  it("keeps project setup out of the config document, and safe from saving it", () => {
+    const { manager, live } = manage({ overrides: { pollIntervalS: 30 } });
+    const stale = manager.view().overrides;
+    manager.setWatched("org/b", true);
+
+    expect(manager.view().overrides).toEqual({ pollIntervalS: 30 });
+    expect(manager.view().editable.map((entry) => entry.key)).not.toContain("watchedRepos");
+    manager.update({ ...stale, ciMaxQueue: 3 });
+    expect(live).toMatchObject({ watchedRepos: ["org/b"], ciMaxQueue: 3, pollIntervalS: 30 });
+  });
+
+  it("patches single keys and resets others", () => {
+    const { manager, live } = manage({ overrides: { pollIntervalS: 30, ciMaxQueue: 4 } });
+    expect(manager.patch({ maxFixAttempts: 1 }, ["pollIntervalS"])).toEqual([
+      "pollIntervalS",
+      "maxFixAttempts",
+    ]);
+    expect(live).toMatchObject({ pollIntervalS: 90, ciMaxQueue: 4, maxFixAttempts: 1 });
+    expect(() => manager.patch({ "gitea.token": "x" })).toThrow(ConfigError);
   });
 });

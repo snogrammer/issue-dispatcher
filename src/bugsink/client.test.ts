@@ -35,6 +35,22 @@ describe("BugsinkClient", () => {
     expect(requests[2]?.body).toEqual({ issue: "uuid-1", comment: "Filed as #3" });
   });
 
+  it("lists every page of projects, without their DSNs", async () => {
+    const project = (id: number) => ({ id, name: `P${String(id)}`, slug: `p${String(id)}` });
+    const { bugsink, requests } = client([
+      jsonResponse({
+        next: "http://internal:8000/api/canonical/0/projects/?cursor=abc",
+        results: [{ ...project(1), dsn: "https://key@bugsink.example.com/1" }],
+      }),
+      jsonResponse({ next: null, results: [project(2)] }),
+    ]);
+    expect(await bugsink.listProjects()).toEqual([project(1), project(2)]);
+    expect(requests.map((r) => r.url.href)).toEqual([
+      "https://bugsink.example.com/api/canonical/0/projects/",
+      "https://bugsink.example.com/api/canonical/0/projects/?cursor=abc",
+    ]);
+  });
+
   it("reads the newest event's stacktrace", async () => {
     const { bugsink, requests } = client([
       jsonResponse({ results: [{ id: "ev-2" }, { id: "ev-1" }] }),

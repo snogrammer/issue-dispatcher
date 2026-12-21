@@ -6,8 +6,10 @@ import type { ConfigManager } from "../config/overrides.js";
 import { bugsinkConfigured, type Config } from "../config/schema.js";
 import type { LogBuffer, Logger } from "../log.js";
 import { health, status, type StatusDeps } from "../status.js";
-import { API_ENDPOINTS, handleApi, HttpError, readJson, type DashboardControl } from "./api.js";
+import { API_ENDPOINTS, handleApi, type DashboardControl } from "./api.js";
 import { DashboardAuth } from "./auth.js";
+import type { Discovery } from "./discovery.js";
+import { HttpError, readJson } from "./request.js";
 import { staticFile } from "./static.js";
 
 /**
@@ -35,6 +37,7 @@ export interface ServerDeps extends Omit<StatusDeps, "config"> {
   config: Config;
   configManager?: ConfigManager | undefined;
   control?: DashboardControl | undefined;
+  discovery?: Discovery | undefined;
   logs?: LogBuffer | undefined;
   log?: Logger | undefined;
   bugsink?: BugsinkHook | undefined;

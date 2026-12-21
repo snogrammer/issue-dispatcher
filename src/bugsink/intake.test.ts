@@ -99,6 +99,17 @@ async function fixAndMerge(fixture: ReturnType<typeof withDesk>, sha: string) {
 }
 
 describe("filing", () => {
+  it("follows a mapping changed while running", async () => {
+    const fixture = withDesk({ BUGSINK_PROJECTS: "" });
+    await fixture.send(alert("NEW"));
+    expect(fixture.gitea.filedIssues(A)).toEqual([]);
+
+    // What the dashboard's mapping does to the shared config (see config/overrides.ts).
+    fixture.config.bugsink.projects = { 4: A };
+    await fixture.send(alert("NEW"));
+    expect(fixture.gitea.filedIssues(A)).toHaveLength(1);
+  });
+
   it("files a new Bugsink issue as a Gitea issue assigned to the bot", async () => {
     const fixture = withDesk();
     expect(await fixture.send(alert("NEW"))).toBe("queued");

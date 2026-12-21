@@ -12,14 +12,14 @@ proxy sends `X-Forwarded-Proto: https`.
 
 ## Pages
 
-| Page             | What it shows                                                                                                                                                                                                                                                                                                               |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | The live deck: health and last poll, pause banners, sessions, held and waiting counts, 24h and 7d spend, Bugsink alerts per triage class (once there are any), and the pipeline board (Up next → Working → In review → Blocked). Below it, recent activity and every project at a glance. **List** shows the same as tables |
-| **Projects**     | A card per watched repo: what it holds now, what's waiting, spend, success rate, issues done and the run-outcome split over 7, 30 or 90 days. Repos it isn't watching are listed with why. Click one for its own board, daily spend, models, activity and runs                                                              |
-| **Activity**     | What happened, newest first and grouped by day: runs starting and finishing (with cost and error), and issues finished or dropped. Filter by project or kind                                                                                                                                                                |
-| **Runs & costs** | Daily spend chart, spend by project and by model for 7/30/90 days, and the full run history filtered by project, phase, outcome or model                                                                                                                                                                                    |
-| **Config**       | Every runtime setting with its current value and where it comes from (default, file, env, dashboard), editable. Read-only settings are listed below                                                                                                                                                                         |
-| **Logs**         | The last 1,000 log lines, then live as they're written. Filter by level or text, pause, clear                                                                                                                                                                                                                               |
+| Page             | What it shows                                                                                                                                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**     | The live deck: health and last poll, pause banners, sessions, held and waiting counts, 24h and 7d spend, Bugsink alerts per triage class (once there are any), and the pipeline board (Up next → Working → In review → Blocked). Below it, recent activity and every project at a glance. **List** shows the same as tables                     |
+| **Projects**     | A card per watched repo: what it holds now, what's waiting, spend, success rate, issues done and the run-outcome split over 7, 30 or 90 days. Repos it isn't watching are listed with why. Below them, every repo and Bugsink project the bot can see ([setup](#projects)). Click one for its own board, daily spend, models, activity and runs |
+| **Activity**     | What happened, newest first and grouped by day: runs starting and finishing (with cost and error), and issues finished or dropped. Filter by project or kind                                                                                                                                                                                    |
+| **Runs & costs** | Daily spend chart, spend by project and by model for 7/30/90 days, and the full run history filtered by project, phase, outcome or model                                                                                                                                                                                                        |
+| **Config**       | Every runtime setting with its current value and where it comes from (default, file, env, dashboard), editable. Read-only settings are listed below                                                                                                                                                                                             |
+| **Logs**         | The last 1,000 log lines, then live as they're written. Filter by level or text, pause, clear                                                                                                                                                                                                                                                   |
 
 Click an issue anywhere for its record (state, branch, open PR, fix rounds) and a timeline of its runs with model, effort, outcome, cost, tokens and errors.
 
@@ -93,6 +93,30 @@ On the overview:
   and reset the backoff, e.g. after topping up credits or fixing credentials.
   If the problem is still there, the next run hits it and pauses again.
 
+## Projects
+
+Under the project cards, the Projects page sets up what the dispatcher works
+on. Changes apply on the next poll and survive restarts.
+
+**All repositories** lists every repo the bot's token can see. Switch **Watch**
+on to have the dispatcher work on it. These add to `REPOS` and `ORGS`:
+
+- A repo selected by env or the config file says so, and its switch is
+  read-only. One selected by an org or `owner/*` saved on the Config page is
+  changed there.
+- Archived and empty repos, ones with issues turned off and ones the bot can't
+  write to show the reason and can't be switched on.
+- Switching a repo off never stops a run in progress, but the dispatcher stops
+  following its open issue and PR until it's switched on again.
+
+**Bugsink projects** lists every project the Bugsink token can see, with the
+repo its alerts are filed in. Only watched repos are offered. A project mapped
+in `BUGSINK_PROJECTS` is read-only here. It needs `BUGSINK_URL` and
+`BUGSINK_API_TOKEN`; receiving alerts also needs the webhook
+([bugsink.md](bugsink.md)).
+
+Both lists are kept for five minutes. **Refresh** looks again now.
+
 ## Config
 
 The Config page edits these settings, which apply to the running dispatcher
@@ -131,15 +155,19 @@ dashboard again replaces them.
 The dashboard uses a small JSON API, which is also usable from scripts with a
 bearer token. Only the session, login and logout endpoints answer without one:
 
-| Endpoint                                                                      | Notes                                                                                       |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /api/session`                                                            | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version  |
-| `POST /api/login` `{"token": …}`, `POST /api/logout`                          | Public. Session cookie                                                                      |
-| `GET /api/runs?repo&phase&exit&model&limit&before`                            | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`    |
-| `GET /api/costs?days=30&repo`                                                 | Totals per day, repo and model; `repo` narrows to one project                               |
-| `GET /api/projects?days=7`                                                    | Per repo: runs by outcome, spend, tokens, last run, issues done and dropped                 |
-| `GET /api/activity?limit&repo&before`                                         | Runs started and finished, issues done and dropped, newest first. Page with `before=<next>` |
-| `GET /api/work/<owner>/<repo>/<issue>`                                        | One issue's work record and runs                                                            |
-| `GET /api/config`, `PUT /api/config` `{"overrides": {…}}`                     | Config view; replace the override document                                                  |
-| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}` | Control actions                                                                             |
-| `GET /api/logs?limit`, `GET /api/logs/stream`                                 | Recent lines; live lines as server-sent events                                              |
+| Endpoint                                                                      | Notes                                                                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /api/session`                                                            | Public. Logged out: whether login is enabled, home URL. Logged in: Gitea URL, bot, version   |
+| `POST /api/login` `{"token": …}`, `POST /api/logout`                          | Public. Session cookie                                                                       |
+| `GET /api/runs?repo&phase&exit&model&limit&before`                            | Run history, newest first; `exit=running` for unfinished runs. Page with `before=<next>`     |
+| `GET /api/costs?days=30&repo`                                                 | Totals per day, repo and model; `repo` narrows to one project                                |
+| `GET /api/projects?days=7`                                                    | Per repo: runs by outcome, spend, tokens, last run, issues done and dropped                  |
+| `GET /api/activity?limit&repo&before`                                         | Runs started and finished, issues done and dropped, newest first. Page with `before=<next>`  |
+| `GET /api/work/<owner>/<repo>/<issue>`                                        | One issue's work record and runs                                                             |
+| `GET /api/config`, `PATCH /api/config` `{"set": {…}, "reset": ["key"]}`       | Config view; change or drop single overrides                                                 |
+| `PUT /api/config` `{"overrides": {…}}`                                        | Replace the override document. Projects page settings it doesn't mention are kept            |
+| `GET /api/discovery/repos?refresh`, `GET /api/discovery/bugsink?refresh`      | Repos and Bugsink projects the bot's tokens can see; `refresh=1` skips the five-minute cache |
+| `PUT /api/projects/<owner>/<repo>/watch` `{"watched": true}`                  | Watch a repo or stop                                                                         |
+| `PUT /api/bugsink/projects/<id>` `{"repo": "owner/repo"}`                     | Send a Bugsink project's alerts to a repo; `null` unmaps it                                  |
+| `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}` | Control actions                                                                              |
+| `GET /api/logs?limit`, `GET /api/logs/stream`                                 | Recent lines; live lines as server-sent events                                               |

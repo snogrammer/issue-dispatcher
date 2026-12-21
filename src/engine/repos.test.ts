@@ -11,7 +11,7 @@ describe("resolveRepos", () => {
     gitea.addRepo("other/x");
 
     const { repos, skipped } = await resolveRepos(
-      { repos: ["team/b", "other/x"], orgs: ["team"] },
+      { repos: ["team/b", "other/x"], orgs: ["team"], watchedRepos: [] },
       gitea,
     );
 
@@ -49,7 +49,10 @@ describe("resolveRepos", () => {
       listUserRepos: gitea.listUserRepos.bind(gitea),
     };
 
-    const { repos, skipped } = await resolveRepos({ repos: ["me/*"], orgs: [] }, notAnOrg);
+    const { repos, skipped } = await resolveRepos(
+      { repos: ["me/*"], orgs: [], watchedRepos: [] },
+      notAnOrg,
+    );
 
     expect(repos.map((repo) => repo.fullName)).toEqual(["me/a", "me/b"]);
     expect(skipped).toEqual([]);
@@ -59,7 +62,7 @@ describe("resolveRepos", () => {
     const gitea = new FakeGitea("bot");
     const fail = () => Promise.reject(new Error("404"));
     const { repos, skipped } = await resolveRepos(
-      { repos: ["ghost/*"], orgs: [] },
+      { repos: ["ghost/*"], orgs: [], watchedRepos: [] },
       { getRepo: gitea.getRepo.bind(gitea), listOrgRepos: fail, listUserRepos: fail },
     );
     expect(repos).toEqual([]);
@@ -70,7 +73,7 @@ describe("resolveRepos", () => {
     const gitea = new FakeGitea("bot");
     gitea.addRepo("team/b", { mergeStyle: "squash" });
     const { repos } = await resolveRepos(
-      { repos: ["team/b"], orgs: [], mergeStyle: "rebase" },
+      { repos: ["team/b"], orgs: [], watchedRepos: [], mergeStyle: "rebase" },
       gitea,
     );
     expect(repos[0]?.mergeStyle).toBe("rebase");
@@ -82,7 +85,7 @@ describe("resolveRepos", () => {
     gitea.addRepo("team/new", { empty: true });
 
     const { repos, skipped } = await resolveRepos(
-      { repos: ["team/gone", "team/old"], orgs: ["team"] },
+      { repos: ["team/gone", "team/old"], orgs: ["team"], watchedRepos: [] },
       gitea,
     );
 
@@ -99,7 +102,10 @@ describe("resolveRepos", () => {
     gitea.addRepo("team/code-only", { hasIssues: false });
     gitea.addRepo("team/live");
 
-    const { repos, skipped } = await resolveRepos({ repos: [], orgs: ["team"] }, gitea);
+    const { repos, skipped } = await resolveRepos(
+      { repos: [], orgs: ["team"], watchedRepos: [] },
+      gitea,
+    );
 
     expect(repos.map((repo) => repo.fullName)).toEqual(["team/live"]);
     expect(skipped).toEqual([
@@ -109,5 +115,20 @@ describe("resolveRepos", () => {
         ref: { owner: "team", name: "code-only" },
       },
     ]);
+  });
+
+  it("adds repos switched on from the dashboard, once each", async () => {
+    const gitea = new FakeGitea("bot");
+    gitea.addRepo("team/a");
+    gitea.addRepo("me/site.com");
+    gitea.addRepo("me/old", { archived: true });
+
+    const { repos, skipped } = await resolveRepos(
+      { repos: ["team/a"], orgs: [], watchedRepos: ["team/a", "me/site.com", "me/old"] },
+      gitea,
+    );
+
+    expect(repos.map((repo) => repo.fullName)).toEqual(["me/site.com", "team/a"]);
+    expect(skipped).toMatchObject([{ name: "me/old", reason: "archived" }]);
   });
 });

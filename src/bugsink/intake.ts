@@ -181,10 +181,13 @@ export class BugsinkDesk {
     }
     const repo = this.config.bugsink.projects[String(alert.project)];
     if (repo === undefined) {
-      this.log.warn("bugsink project has no repo; set BUGSINK_PROJECTS", {
-        ...context,
-        project: alert.project,
-      });
+      this.log.warn(
+        "bugsink project has no repo; map it on the Projects page or in BUGSINK_PROJECTS",
+        {
+          ...context,
+          project: alert.project,
+        },
+      );
       return;
     }
 

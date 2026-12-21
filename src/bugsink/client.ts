@@ -2,7 +2,7 @@ import { apiPath as p } from "../gitea/http.js";
 
 /**
  * The few Bugsink API calls the dispatcher makes (canonical API v0, Bugsink
- * 2.6+): resolve, mute and comment on an issue, and read its latest
+ * 2.6+): list projects, resolve, mute and comment on an issue, and read its latest
  * stacktrace for the Gitea issue body. No retries: the intake and the resolve
  * sweep decide what a failure means (a resolve is retried next poll).
  */
@@ -55,8 +55,17 @@ export function inAppFiles(data: unknown): string[] {
   return files;
 }
 
+const MAX_PROJECT_PAGES = 20;
+
 interface EventList {
   results: { id: string }[];
+}
+
+/** A project, without the rest of what the API returns (its DSN among it). */
+export interface BugsinkProject {
+  id: number;
+  name: string;
+  slug: string;
 }
 
 /** An issue as Bugsink's API lists it; only the fields the dispatcher reads. */
@@ -93,6 +102,23 @@ export class BugsinkClient {
 
   async comment(issueId: string, comment: string): Promise<void> {
     await this.send("POST", "/issue-comments/", { issue: issueId, comment });
+  }
+
+  /** Every project the token can see. */
+  async listProjects(): Promise<BugsinkProject[]> {
+    const projects: BugsinkProject[] = [];
+    let path: string | undefined = "/projects/";
+    for (let page = 0; path !== undefined && page < MAX_PROJECT_PAGES; page++) {
+      const body = JSON.parse(await this.send("GET", path)) as {
+        next: string | null;
+        results: BugsinkProject[];
+      };
+      projects.push(...body.results.map(({ id, name, slug }) => ({ id, name, slug })));
+      // Only the cursor is taken from `next`: its host may be an internal one.
+      path =
+        body.next === null ? undefined : `/projects/${new URL(body.next, this.apiRoot).search}`;
+    }
+    return projects;
   }
 
   /** A project's issues, most recently seen first (the first page). */

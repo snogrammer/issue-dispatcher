@@ -3,18 +3,9 @@
 
 import { h } from "../dom.js";
 import { api, hooks, toast, write, session } from "../api.js";
-import { card, empty, pageHead, table } from "../ui.js";
+import { card, empty, pageHead, sourceBadge, table } from "../ui.js";
 
 const route = () => hooks.rerender();
-
-function sourceBadge(source) {
-  const labels = { dashboard: "dashboard", env: "env", file: "file", default: "default" };
-  return h(
-    "span",
-    { class: `source ${source}`, title: `Value comes from: ${source}` },
-    labels[source] ?? source,
-  );
-}
 
 /** Display form of a value for an input. */
 function formValue(entry, value) {
@@ -84,6 +75,16 @@ export async function configPage() {
     "Discard",
   );
   const fields = new Map();
+
+  /** Only what this page changed, so a save can't undo one made elsewhere meanwhile. */
+  const changes = () => ({
+    set: Object.fromEntries(
+      Object.entries(overrides).filter(
+        ([key, value]) => JSON.stringify(value) !== JSON.stringify(config.overrides[key]),
+      ),
+    ),
+    reset: Object.keys(config.overrides).filter((key) => !Object.hasOwn(overrides, key)),
+  });
 
   const dirty = () => {
     const changed = JSON.stringify(overrides) !== original;
@@ -203,8 +204,8 @@ export async function configPage() {
         saveButton.disabled = true;
         try {
           const result = await write("Saved", "/api/config", {
-            method: "PUT",
-            body: { overrides },
+            method: "PATCH",
+            body: changes(),
           });
           toast(
             result.changed.length

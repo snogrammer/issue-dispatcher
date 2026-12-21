@@ -138,6 +138,8 @@ interface InFlight {
 }
 
 const REPO_REFRESH_MS = 5 * 60_000;
+/** Config keys that change which repos are watched or which labels they need. */
+const REPO_KEYS: ReadonlySet<string> = new Set(["repos", "orgs", "watchedRepos", "routing"]);
 /** A lease not renewed for this many polls belongs to a dead or hung process. */
 const LEASE_STALE_POLLS = 5;
 
@@ -171,6 +173,8 @@ export class Engine {
   /** `owner/name#n` issues already told their repo is empty (or found already told). */
   private readonly emptyNoticed = new Set<string>();
   private reposRefreshedAt = Number.NEGATIVE_INFINITY;
+  /** The repo selection changed, maybe during a refresh: look them up again. */
+  private reposStale = false;
   private stopping = false;
   private startedAt: Date | null = null;
   private lastTickAt: Date | null = null;
@@ -402,8 +406,8 @@ export class Engine {
    * rediscovered and labels re-checked, and a new interval needs a fresh timer.
    */
   configChanged(keys: readonly string[]): void {
-    if (keys.some((key) => key === "repos" || key === "orgs" || key === "routing")) {
-      this.reposRefreshedAt = Number.NEGATIVE_INFINITY;
+    if (keys.some((key) => REPO_KEYS.has(key))) {
+      this.reposStale = true;
       this.labelled.clear();
     }
     this.log.info("config changed", { keys });
@@ -411,7 +415,9 @@ export class Engine {
   }
 
   private async refreshRepos(): Promise<void> {
-    if (this.now().getTime() - this.reposRefreshedAt < REPO_REFRESH_MS) return;
+    const age = this.now().getTime() - this.reposRefreshedAt;
+    if (!this.reposStale && age < REPO_REFRESH_MS) return;
+    this.reposStale = false;
     const resolved = await resolveRepos(this.config, this.gitea);
     const skipped = [...resolved.skipped];
     const repos: WatchedRepo[] = [];
