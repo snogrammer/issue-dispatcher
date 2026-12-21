@@ -105,4 +105,18 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE issue_work ADD COLUMN merged_sha TEXT;
   ALTER TABLE issue_work ADD COLUMN merged_at TEXT;
   `,
+  `
+  -- Bugsink triage (#89): a link's root-cause signature, so a burst of alerts
+  -- with one cause shares one Gitea issue; and alert counts per class per day.
+  ALTER TABLE bugsink_link ADD COLUMN signature TEXT;
+  CREATE INDEX bugsink_link_by_signature ON bugsink_link (project, signature);
+
+  CREATE TABLE bugsink_triage (
+    day     TEXT NOT NULL,
+    project INTEGER NOT NULL,
+    class   TEXT NOT NULL,
+    count   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, project, class)
+  );
+  `,
 ];

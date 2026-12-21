@@ -218,11 +218,13 @@ describe("loadConfig from env", () => {
 
 describe("bugsink config", () => {
   it("is off by default and parses project pairs from env", () => {
-    expect(load(REQUIRED_ENV).bugsink).toEqual({
+    expect(load(REQUIRED_ENV).bugsink).toMatchObject({
       projects: {},
       enabled: true,
       maxRegressions: 1,
+      triage: { ignorePatterns: [], burstWindowMin: 30, projects: {} },
     });
+    expect(load(REQUIRED_ENV).bugsink.url).toBeUndefined();
     const config = load({
       ...REQUIRED_ENV,
       BUGSINK_URL: "https://bugsink.example.com/",

@@ -53,7 +53,10 @@ just like a path that doesn't exist.
 
 | Bugsink says                                                           | Dispatcher does                                                                                                                                                                       |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New issue                                                              | Files `Bugsink: <title>` in the mapped repo with the error, the latest stacktrace and a link, labeled `bugsink` and assigned to the bot. Comments the Gitea link on the Bugsink issue |
+| New issue (after [triage](#triage))                                    | Files `Bugsink: <title>` in the mapped repo with the error, the latest stacktrace and a link, labeled `bugsink` and assigned to the bot. Comments the Gitea link on the Bugsink issue |
+| New issue, configuration or secret error                               | Files `Bugsink (config): <title>` labeled `bugsink` and `bugsink:config`, assigned to `HUMAN_REVIEWER`, not the bot                                                                   |
+| New issue, same root cause as one filed within the burst window        | Comments on that Gitea issue instead of opening another; both resolve together                                                                                                        |
+| New issue matching an ignore pattern                                   | Nothing (logged at debug and counted)                                                                                                                                                 |
 | (the bot's fix is done: merged, or deployed and verified)              | Resolves the Bugsink issue, retrying each poll until Bugsink answers                                                                                                                  |
 | Regressed, up to `BUGSINK_MAX_REGRESSIONS` times (default 1)           | Reopens the Gitea issue, assigns the bot again and comments the new stacktrace                                                                                                        |
 | Regressed again                                                        | **Freezes**: labels the issue `bugsink:frozen`, unassigns the bot, mutes the Bugsink issue and asks `HUMAN_REVIEWER`                                                                  |
@@ -78,3 +81,44 @@ issues when they merge.
 Links between Bugsink and Gitea issues live in the state database
 (`bugsink_link`). Each filed issue's body also ends with a hidden
 `<!-- bugsink:<uuid> -->` marker.
+
+## Triage
+
+Not every error is a bug the bot can fix, so each new Bugsink issue is
+classified before anything is filed. Patterns are case-insensitive regular
+expressions, matched against `<type>: <value>` (or the title):
+
+- **Ignored**: matches an `ignorePatterns` entry. Acknowledged and dropped, for
+  alarms that aren't bugs (data-quality checks that fire several times a
+  minute, say).
+- **Config**: matches a `configPatterns` entry. A missing secret or setting
+  needs a human to set a value; a code change would only hide it. Filed once,
+  for `HUMAN_REVIEWER`, labeled `bugsink:config`. If it's a code bug after all,
+  assign the bot.
+- **Burst**: same project and same signature as an open issue filed within
+  `burstWindowMin` minutes. The signature is the error type and message with
+  numbers, ids, hashes and quoted values blanked, so `GET /orders/123 timed
+out` and `GET /orders/456 timed out` match. It's added to the first issue as
+  a comment and resolved with it.
+- Everything else is filed for the bot.
+
+The built-in `configPatterns` catch `ImproperlyConfigured`, "not configured",
+missing environment variables, settings, secrets and API keys, `KeyError` on
+`*_KEY`/`_TOKEN`/`_SECRET`/`_URL` names, and invalid or expired credentials.
+Rules are set in the config file or on the dashboard (`bugsink.triage`):
+
+```yaml
+bugsink:
+  triage:
+    configPatterns: [ImproperlyConfigured, "not configured"] # replaces the built-in list
+    ignorePatterns: [] # dropped in every project
+    burstWindowMin: 30 # default; 0 turns burst collapsing off
+    projects:
+      "3": # a Bugsink project id: patterns added to the global ones
+        ignorePatterns: ["^DataQualityCheck"]
+        burstWindowMin: 60
+```
+
+The dashboard's Overview shows the last 7 days' alerts per class (filed,
+config, burst, ignored) once intake has seen any; `/status` reports the same
+under `bugsink.last7d`.

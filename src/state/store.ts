@@ -186,6 +186,8 @@ export interface BugsinkLink {
   regressions: number;
   /** When the current fix attempt began; only work finished after it counts as the fix. */
   attemptAt: string;
+  /** The root-cause signature (bugsink/triage.ts), for collapsing bursts. */
+  signature?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -200,9 +202,13 @@ interface BugsinkLinkRow {
   state: BugsinkLinkState;
   regressions: number;
   attempt_at: string;
+  signature: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** What intake did with alerts, per class (bugsink/triage.ts). */
+export type TriageCounts = Record<"filed" | "config" | "ignored" | "burst", number>;
 
 export class SlotOccupiedError extends Error {
   override name = "SlotOccupiedError";
@@ -748,11 +754,12 @@ export class StateStore {
     this.db
       .prepare(
         `INSERT INTO bugsink_link (bugsink_issue, project, repo, issue, state, regressions,
-           attempt_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           attempt_at, signature, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (bugsink_issue) DO UPDATE SET project = excluded.project,
            repo = excluded.repo, issue = excluded.issue, state = excluded.state,
            regressions = excluded.regressions, attempt_at = excluded.attempt_at,
+           signature = COALESCE(excluded.signature, bugsink_link.signature),
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -763,12 +770,50 @@ export class StateStore {
         link.state,
         link.regressions,
         link.attemptAt,
+        link.signature ?? null,
         now,
         now,
       );
     const saved = this.getBugsinkLink(link.bugsinkIssue);
     if (saved === undefined) throw new Error(`bugsink link ${link.bugsinkIssue} was not saved`);
     return saved;
+  }
+
+  /**
+   * The open link a burst attaches to: the oldest one in `project` with the
+   * same signature, filed at or after `since`.
+   */
+  findBurstLink(project: number, signature: string, since: string): BugsinkLink | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM bugsink_link
+         WHERE project = ? AND signature = ? AND state = 'open' AND created_at >= ?
+         ORDER BY created_at LIMIT 1`,
+      )
+      .get(project, signature, since) as BugsinkLinkRow | undefined;
+    return row === undefined ? undefined : toBugsinkLink(row);
+  }
+
+  /** Count one alert in its triage class, for today. */
+  countTriage(project: number, triageClass: keyof TriageCounts): void {
+    this.db
+      .prepare(
+        `INSERT INTO bugsink_triage (day, project, class, count) VALUES (?, ?, ?, 1)
+         ON CONFLICT (day, project, class) DO UPDATE SET count = count + 1`,
+      )
+      .run(this.timestamp().slice(0, 10), project, triageClass);
+  }
+
+  /** Alerts per triage class since `sinceDay` (YYYY-MM-DD), all projects. */
+  triageCounts(sinceDay: string): TriageCounts {
+    const counts: TriageCounts = { filed: 0, config: 0, ignored: 0, burst: 0 };
+    const rows = this.db
+      .prepare(
+        "SELECT class, SUM(count) AS total FROM bugsink_triage WHERE day >= ? GROUP BY class",
+      )
+      .all(sinceDay) as { class: keyof TriageCounts; total: number }[];
+    for (const row of rows) if (row.class in counts) counts[row.class] = row.total;
+    return counts;
   }
 
   // --- Settings -------------------------------------------------------------
@@ -920,6 +965,7 @@ function toBugsinkLink(row: BugsinkLinkRow): BugsinkLink {
     state: row.state,
     regressions: row.regressions,
     attemptAt: row.attempt_at,
+    signature: row.signature,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

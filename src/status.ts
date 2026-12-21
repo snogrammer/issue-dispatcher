@@ -92,6 +92,12 @@ export function status(deps: StatusDeps, processStartedAt: Date): Record<string,
       manual: governor.manualPause,
       ciBusy: snapshot.ciBusy,
     },
+    /** What Bugsink intake did with alerts over the last 7 days, per triage class (#89). */
+    bugsink: {
+      last7d: deps.store.triageCounts(
+        new Date(now.getTime() - 7 * DAY_MS).toISOString().slice(0, 10),
+      ),
+    },
     costs: {
       last24h: deps.store.costSummary(new Date(now.getTime() - DAY_MS)),
       last7d: deps.store.costSummary(new Date(now.getTime() - 7 * DAY_MS)),
