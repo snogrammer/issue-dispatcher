@@ -113,6 +113,8 @@ routing rules); nothing about your instance is hard-coded. The essentials:
 | `MAX_CONCURRENT_SESSIONS`, `CI_MAX_QUEUE`        | How much runs at once              |
 | `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `MODEL_LABELS`  | Default and per-issue model/effort |
 
+To set up a repo from the dashboard, see
+[adding a project](docs/adding-a-project.md).
 See [docs/config.md](docs/config.md) for all options, including per-phase and
 per-repo routing.
 

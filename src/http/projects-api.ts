@@ -4,6 +4,7 @@ import { ConfigError } from "../config/load.js";
 import type { ConfigManager } from "../config/overrides.js";
 import { skipReason } from "../engine/repos.js";
 import { silentLogger, type Logger } from "../log.js";
+import { PROD_API_SECRET, SECRET_NAMES, type SecretStore } from "../secrets.js";
 import type { StateStore } from "../state/store.js";
 import type { DashboardAuth } from "./auth.js";
 import type { Discovery } from "./discovery.js";
@@ -29,6 +30,7 @@ export interface ProjectsApiDeps {
   store: StateStore;
   configManager?: ConfigManager | undefined;
   discovery?: Discovery | undefined;
+  secrets?: SecretStore | undefined;
   log?: Logger | undefined;
 }
 
@@ -67,7 +69,7 @@ export async function handleProjectsApi(
 
   const settings = /^\/api\/projects\/([\w.-]+\/[\w.-]+)\/settings$/.exec(path)?.[1];
   if (settings !== undefined && method === "GET") {
-    return ok(managerOf(deps).project(settings));
+    return ok(projectSettings(deps, settings));
   }
   if (settings !== undefined && method === "PUT") {
     requireWrite(deps, request);
@@ -82,7 +84,31 @@ export async function handleProjectsApi(
       repo: settings,
       changed,
     });
-    return ok({ changed, project: manager.project(settings) });
+    return ok({ changed, project: projectSettings(deps, settings) });
+  }
+
+  const secret = /^\/api\/projects\/([\w.-]+\/[\w.-]+)\/secrets\/(\w+)$/.exec(path);
+  if (secret !== null && (method === "PUT" || method === "DELETE")) {
+    const [, repo = "", name = ""] = secret;
+    if (!SECRET_NAMES.includes(name)) return undefined;
+    requireWrite(deps, request);
+    const { secrets } = deps;
+    if (secrets === undefined) throw new HttpError(404, "secrets are not available");
+    if (method === "DELETE") {
+      secrets.clear(repo, name);
+      log.info("secret cleared from the dashboard", { dashboard: true, repo, secret: name });
+    } else {
+      const body = await readJson(request);
+      const value = isObject(body) ? body.value : undefined;
+      const url = managerOf(deps).productionUrl(repo);
+      if (url === undefined) throw new HttpError(400, "save a base URL first");
+      edit(() => {
+        secrets.set(repo, name, value, url);
+        return [];
+      });
+      log.info("secret set from the dashboard", { dashboard: true, repo, secret: name });
+    }
+    return ok(secretView(deps, repo));
   }
 
   const checks = /^\/api\/projects\/([\w.-]+\/[\w.-]+)\/checks$/.exec(path)?.[1];
@@ -111,6 +137,22 @@ export async function handleProjectsApi(
   }
 
   return undefined;
+}
+
+const projectSettings = (deps: ProjectsApiDeps, repo: string) => ({
+  ...managerOf(deps).project(repo),
+  secrets: secretView(deps, repo),
+});
+
+/** Whether secrets can be stored and which are set. Never a value. */
+function secretView(deps: ProjectsApiDeps, repo: string) {
+  const { secrets } = deps;
+  if (secrets === undefined) return null;
+  return {
+    state: secrets.state,
+    reason: secrets.reason,
+    prodApiToken: secrets.status(repo, PROD_API_SECRET, managerOf(deps).productionUrl(repo)),
+  };
 }
 
 /** Every repo the token can see, plus ones named in the config that it can't. */

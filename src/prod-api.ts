@@ -1,4 +1,5 @@
 import type { Config } from "./config/schema.js";
+import { PROD_API_SECRET, type SecretStore } from "./secrets.js";
 
 /**
  * Read-only production access for verification (#88). A repo can name its
@@ -6,9 +7,10 @@ import type { Config } from "./config/schema.js";
  * production state (is a setting configured, does a record exist) instead of
  * inferring it.
  *
- * The key itself never sits in config, the workspace, the prompt or a PR:
- * config names an environment variable, which must start with
- * PROD_API_TOKEN_. That fixed prefix is what keeps it contained:
+ * The key itself never sits in config, the workspace, the prompt or a PR. It's
+ * entered in the dashboard and stored encrypted (secrets.ts), or config names
+ * an environment variable, which must start with PROD_API_TOKEN_. That fixed
+ * prefix is what keeps it contained:
  *
  * - every such value is redacted from logs, the dashboard and everything the
  *   dispatcher writes to Gitea, from startup on;
@@ -37,20 +39,30 @@ export function isProdTokenVar(name: string): boolean {
 }
 
 /**
- * The production access configured for a repo, if its key is set. A repo
- * configured without its key is reported as a problem, so the dispatcher can
- * log it and the run goes ahead without access.
+ * The production access configured for a repo, if its key is set. A key stored
+ * from the dashboard wins over the environment variable. A repo configured
+ * without a usable key is reported as a problem, so the dispatcher can log it
+ * and the run goes ahead without access.
  */
 export function prodAccess(
   config: Config,
   repo: string,
   env: NodeJS.ProcessEnv,
+  secrets?: Pick<SecretStore, "lookup">,
 ): { access: ProdAccess } | { problem: string } | undefined {
   const entry = config.prodApi.repos[repo];
   if (entry === undefined) return undefined;
-  const token = env[entry.tokenEnv];
+  const stored = secrets?.lookup(repo, PROD_API_SECRET, entry.baseUrl);
+  const fromEnv = entry.tokenEnv === undefined ? undefined : env[entry.tokenEnv];
+  const token = stored !== undefined && "value" in stored ? stored.value : fromEnv;
   if (token === undefined || token === "") {
-    return { problem: `${entry.tokenEnv} isn't set, so the run has no production access` };
+    const reason =
+      stored !== undefined && "problem" in stored
+        ? stored.problem
+        : entry.tokenEnv === undefined
+          ? "no production API token is set"
+          : `${entry.tokenEnv} isn't set`;
+    return { problem: `${reason}, so the run has no production access` };
   }
   return {
     access: {

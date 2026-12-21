@@ -125,7 +125,8 @@ Click a project, then **Settings**, to set it up without writing JSON:
   Bugsink project mapped to the repo ([triage](bugsink.md#triage)).
 - **Deploy follow-through**: workflow, health and version URLs, timeouts
   ([details](config.md#post-merge-follow-through)).
-- **Production API**: base URL, token variable and notes
+- **Production API**: base URL, notes and the token, which is stored
+  [encrypted](config.md#secrets-entered-in-the-dashboard) and never shown again
   ([details](config.md#read-only-production-access)).
 - **Routing**: model, effort and turn limit for the repo's runs.
 - **Checks**: the repo's [check contract](checks.md), to read. Change it in the
@@ -195,6 +196,7 @@ bearer token. Only the session, login and logout endpoints answer without one:
 | `GET /api/projects/<owner>/<repo>/settings`                                                                       | One project's settings, with values and sources                                              |
 | `PUT /api/projects/<owner>/<repo>/settings` `{"set": {"deploy": {"timeoutMin": 45}}, "reset": ["routing.model"]}` | Change or reset single fields; `null` unsets a field or turns a section off                  |
 | `GET /api/projects/<owner>/<repo>/checks`                                                                         | The repo's check contract                                                                    |
+| `PUT /api/projects/<owner>/<repo>/secrets/prodApiToken` `{"value": …}`, `DELETE` on the same path                 | Set or clear the production API token. No endpoint returns it                                |
 | `PUT /api/bugsink/projects/<id>` `{"repo": "owner/repo"}`                                                         | Send a Bugsink project's alerts to a repo; `null` unmaps it                                  |
 | `POST /api/actions/{pause-pickups,resume-pickups,clear-usage-pause,poll-now}`                                     | Control actions                                                                              |
 | `GET /api/logs?limit`, `GET /api/logs/stream`                                                                     | Recent lines; live lines as server-sent events                                               |

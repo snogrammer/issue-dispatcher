@@ -6,7 +6,7 @@
 import type { Report } from "../../src/claude/report.js";
 import type { ClaudeRunResult, RunRequest } from "../../src/claude/runner.js";
 import { loadConfig } from "../../src/config/load.js";
-import { Engine } from "../../src/engine/engine.js";
+import { Engine, type EngineDeps } from "../../src/engine/engine.js";
 import type { Lifecycle, WorkspaceLike } from "../../src/engine/lifecycle.js";
 import { StateStore } from "../../src/state/store.js";
 import type { ChecksOutcome, ContractLoad } from "../../src/workspace/checks.js";
@@ -211,6 +211,7 @@ export function setup(
       leaseRetryMs?: number;
       sweeps?: (() => Promise<void>)[];
       env?: NodeJS.ProcessEnv;
+      secrets?: EngineDeps["secrets"];
     } = {},
   ) =>
     new Engine({

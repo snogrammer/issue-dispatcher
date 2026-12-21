@@ -21,8 +21,16 @@ import { GiteaClient } from "./gitea/client.js";
 import { GiteaError } from "./gitea/http.js";
 import { Discovery } from "./http/discovery.js";
 import { startStatusServer } from "./http/server.js";
-import { createLogger, LogBuffer, makeRedactor, type Logger } from "./log.js";
+import {
+  createLogger,
+  LogBuffer,
+  makeRedactor,
+  SecretValues,
+  type Logger,
+  type SecretSource,
+} from "./log.js";
 import { prodTokenValues } from "./prod-api.js";
+import { SecretStore } from "./secrets.js";
 import { initSentry, type ErrorReporter } from "./sentry.js";
 import { StateStore } from "./state/store.js";
 import { GitError, Workspace } from "./workspace/git.js";
@@ -49,7 +57,8 @@ export function createApp(
   config: Config,
   log: Logger,
   store: StateStore = StateStore.open(config.paths.dataDir),
-  secrets: readonly (string | undefined)[] = [],
+  secrets: SecretSource = [],
+  secretStore?: SecretStore,
 ): App {
   const gitea = new GiteaClient({
     baseUrl: config.gitea.url,
@@ -95,6 +104,7 @@ export function createApp(
       ),
     // Options are read per run so dashboard changes (timeout, budget) apply to the next one.
     runClaude: (request) => runClaude(runnerOptionsFromConfig(config), request),
+    secrets: secretStore,
     sweeps: bugsink === undefined ? [] : [() => bugsink.sweep()],
   });
   return {
@@ -112,8 +122,9 @@ export function createApp(
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<App> {
   const layers = readConfigLayers({ env });
   const base = buildConfig(layers, {});
-  const secrets = [
+  const secrets = new SecretValues([
     base.gitea.token,
+    base.secrets.encryptionKey,
     base.dashboard.token,
     base.sentry.dsn,
     base.bugsink.token,
@@ -121,7 +132,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<App> {
     env.CLAUDE_CODE_OAUTH_TOKEN,
     env.ANTHROPIC_API_KEY,
     ...prodTokenValues(env),
-  ];
+  ]);
   const commit = env.GIT_SHA ?? "unknown";
   const reporter = await initSentry(base, { version: packageVersion(), commit, secrets, env });
   try {
@@ -141,7 +152,7 @@ async function start(
   layers: ConfigLayers,
   base: Config,
   run: {
-    secrets: readonly (string | undefined)[];
+    secrets: SecretValues;
     commit: string;
     reporter: ErrorReporter | undefined;
   },
@@ -170,7 +181,13 @@ async function start(
     dashboardOverrides: Object.keys(overrides),
   });
 
-  const app = createApp(config, log, store, run.secrets);
+  const secretStore = new SecretStore({
+    store,
+    key: config.secrets.encryptionKey,
+    values: run.secrets,
+    log,
+  });
+  const app = createApp(config, log, store, run.secrets, secretStore);
   const configManager = new ConfigManager({
     layers,
     live: config,
@@ -196,6 +213,8 @@ async function start(
           configManager,
           control: app.engine,
           discovery: app.discovery,
+          secrets: secretStore,
+          redact: makeRedactor(run.secrets),
           logs,
           log,
           bugsink: app.bugsink,

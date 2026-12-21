@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import type { ConfigManager } from "../config/overrides.js";
 import { bugsinkConfigured, type Config } from "../config/schema.js";
 import type { LogBuffer, Logger } from "../log.js";
+import type { SecretStore } from "../secrets.js";
 import { health, status, type StatusDeps } from "../status.js";
 import { API_ENDPOINTS, handleApi, type DashboardControl } from "./api.js";
 import { DashboardAuth } from "./auth.js";
@@ -38,6 +39,9 @@ export interface ServerDeps extends Omit<StatusDeps, "config"> {
   configManager?: ConfigManager | undefined;
   control?: DashboardControl | undefined;
   discovery?: Discovery | undefined;
+  secrets?: SecretStore | undefined;
+  /** Applied to every JSON response, in case a secret ends up in, say, a run's error. */
+  redact?: ((text: string) => string) | undefined;
   logs?: LogBuffer | undefined;
   log?: Logger | undefined;
   bugsink?: BugsinkHook | undefined;
@@ -87,6 +91,15 @@ export async function startStatusServer(
   // Not editable from the dashboard, so fixed for the server's lifetime.
   const pageHeaders = fileHeaders(deps.config.dashboard);
   const apiDeps = { ...deps, auth };
+
+  const sendJson = (
+    response: ServerResponse,
+    code: number,
+    body: unknown,
+    headers?: Record<string, string>,
+  ) => {
+    writeJson(response, code, body, headers, deps.redact);
+  };
 
   const server = createServer((request, response) => {
     void route(request, response).catch((error: unknown) => {
@@ -229,11 +242,12 @@ function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
-function sendJson(
+function writeJson(
   response: ServerResponse,
   code: number,
   body: unknown,
   headers: Record<string, string> = {},
+  redact: (text: string) => string = (text) => text,
 ): void {
   response.writeHead(code, {
     ...SECURITY_HEADERS,
@@ -241,7 +255,7 @@ function sendJson(
     "cache-control": "no-store",
     ...headers,
   });
-  response.end(`${JSON.stringify(body, null, 2)}\n`);
+  response.end(`${redact(JSON.stringify(body, null, 2))}\n`);
 }
 
 /** Server-sent events: one `data:` event per new log line, plus heartbeats. */

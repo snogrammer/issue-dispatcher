@@ -65,6 +65,12 @@ export const ENV_VARS: readonly EnvVar[] = [
   { name: "SENTRY_ENVIRONMENT", path: ["sentry", "environment"], kind: "string" },
   { name: "SENTRY_SERVICE_NAME", path: ["sentry", "serviceName"], kind: "string" },
   { name: "SENTRY_INSTANCE", path: ["sentry", "instance"], kind: "string" },
+  {
+    name: "CONFIG_ENCRYPTION_KEY",
+    path: ["secrets", "encryptionKey"],
+    kind: "string",
+    secret: true,
+  },
   { name: "BUGSINK_URL", path: ["bugsink", "url"], kind: "string" },
   { name: "BUGSINK_API_TOKEN", path: ["bugsink", "token"], kind: "string", secret: true },
   {

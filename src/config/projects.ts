@@ -83,7 +83,7 @@ export const PROJECT_FIELDS: Record<AnySection, readonly FieldSpec[]> = {
       field: "tokenEnv",
       label: "Token variable",
       type: "string",
-      help: "The PROD_API_TOKEN_<NAME> variable holding a key with no write scope; never the key itself",
+      help: "The PROD_API_TOKEN_<NAME> variable holding the key, if it isn't entered below",
     },
     {
       field: "notes",

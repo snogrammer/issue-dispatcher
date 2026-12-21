@@ -28,7 +28,7 @@ export interface LoggerOptions {
   /** Also receives every line, after redaction (the dashboard's log view). */
   sink?: (line: string) => void;
   /** Values to redact. Very short values are ignored to avoid mangling logs. */
-  secrets?: readonly (string | undefined)[];
+  secrets?: SecretSource;
   /**
    * Called for every warn-or-worse line that passes the level threshold, with
    * the child's bound fields merged in (error reporting, see sentry.ts).
@@ -38,6 +38,29 @@ export interface LoggerOptions {
 }
 
 const MIN_SECRET_LENGTH = 8;
+
+/**
+ * Values to redact that can grow while running: a secret entered in the
+ * dashboard must be redacted by redactors made at startup. Nothing is ever
+ * removed, because a replaced secret may still be in an old message.
+ */
+export class SecretValues {
+  private readonly known = new Set<string>();
+
+  constructor(initial: readonly (string | undefined)[] = []) {
+    for (const value of initial) this.add(value);
+  }
+
+  add(value: string | undefined): void {
+    if (value !== undefined && value.length >= MIN_SECRET_LENGTH) this.known.add(value);
+  }
+
+  get all(): Iterable<string> {
+    return this.known;
+  }
+}
+
+export type SecretSource = readonly (string | undefined)[] | SecretValues;
 
 export function createLogger(level: Level, options: LoggerOptions = {}): RootLogger {
   const write = options.write ?? ((line: string) => process.stdout.write(`${line}\n`));
@@ -67,11 +90,13 @@ export function createLogger(level: Level, options: LoggerOptions = {}): RootLog
  * Replaces each secret value in a string with "[redacted]". Values shorter than
  * MIN_SECRET_LENGTH are skipped so a short secret can't mangle every line.
  */
-export function makeRedactor(secrets: readonly (string | undefined)[]): (text: string) => string {
-  const values = secrets.filter(
-    (secret): secret is string => secret !== undefined && secret.length >= MIN_SECRET_LENGTH,
-  );
-  return (text) => values.reduce((out, secret) => out.replaceAll(secret, "[redacted]"), text);
+export function makeRedactor(secrets: SecretSource): (text: string) => string {
+  const values = secrets instanceof SecretValues ? secrets : new SecretValues(secrets);
+  return (text) => {
+    let out = text;
+    for (const secret of values.all) out = out.replaceAll(secret, "[redacted]");
+    return out;
+  };
 }
 
 const REPORT_FROM = LEVELS.indexOf("warn");

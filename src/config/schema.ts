@@ -228,7 +228,8 @@ export const configSchema = z
       .prefault({}),
     /**
      * Read-only production APIs per repo (#88, src/prod-api.ts). The key comes
-     * from the named PROD_API_TOKEN_* variable, never from config.
+     * from the dashboard's encrypted store or the named PROD_API_TOKEN_*
+     * variable, never from config.
      */
     prodApi: z
       .strictObject({
@@ -237,14 +238,25 @@ export const configSchema = z
             z.string().regex(REPO_PATTERN, "expected owner/repo"),
             z.strictObject({
               baseUrl: z.url({ protocol: /^https?$/ }),
+              /** Not needed when the token is entered in the dashboard (src/secrets.ts). */
               tokenEnv: z
                 .string()
-                .regex(/^PROD_API_TOKEN_[A-Z0-9_]+$/, "expected a PROD_API_TOKEN_<NAME> variable"),
+                .regex(/^PROD_API_TOKEN_[A-Z0-9_]+$/, "expected a PROD_API_TOKEN_<NAME> variable")
+                .optional(),
               /** What the API offers, for Claude: endpoints, what to check first. */
               notes: z.string().optional(),
             }),
           )
           .default({}),
+      })
+      .prefault({}),
+    secrets: z
+      .strictObject({
+        /**
+         * Encrypts secrets entered in the dashboard. Checked by SecretStore, not
+         * here: a bad key turns that feature off rather than stopping the process.
+         */
+        encryptionKey: z.string().optional(),
       })
       .prefault({}),
     bugsink: z

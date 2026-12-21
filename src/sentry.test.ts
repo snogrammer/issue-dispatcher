@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { loadConfig } from "./config/load.js";
+import { SecretValues } from "./log.js";
 import { initSentry, type SentryApi } from "./sentry.js";
 
 const DSN = "https://publickey@o1.ingest.sentry.io/42";
@@ -105,6 +106,17 @@ describe("initSentry", () => {
     expect(JSON.stringify(options.beforeBreadcrumb({ message: "gitea-token-123456" }))).toContain(
       "[redacted]",
     );
+  });
+
+  it("scrubs a secret added after it started", async () => {
+    const { api, load } = fakeSentry();
+    const secrets = new SecretValues(identity.secrets);
+    await initSentry(config({ SENTRY_DSN: DSN }), { ...identity, secrets }, load);
+    const options = api.init.mock.calls[0]?.[0] as { beforeSend: (event: unknown) => unknown };
+    secrets.add("added-later-123456");
+    expect(options.beforeSend({ message: "401 for added-later-123456" })).toEqual({
+      message: "401 for [redacted]",
+    });
   });
 });
 

@@ -6,7 +6,7 @@ The dispatcher reads environment variables and, optionally, a YAML file named by
 Everything is validated at startup; an invalid value stops the process with a
 message naming the key and the variable it came from.
 
-Secrets (`GITEA_TOKEN`, `DASHBOARD_TOKEN`, `SENTRY_DSN`, `BUGSINK_API_TOKEN`, `BUGSINK_WEBHOOK_SECRET`) are accepted **only** from env. Putting them in
+Secrets (`GITEA_TOKEN`, `DASHBOARD_TOKEN`, `CONFIG_ENCRYPTION_KEY`, `SENTRY_DSN`, `BUGSINK_API_TOKEN`, `BUGSINK_WEBHOOK_SECRET`) are accepted **only** from env. Putting them in
 the YAML file is an error. Empty variables count as unset.
 
 ## Environment variables
@@ -52,6 +52,7 @@ the YAML file is an error. Empty variables count as unset.
 | `STATUS_PORT`                   | `status.port`                  | `8080`                             | Port for `/healthz` and `/status`; `0` turns the server off                                                                                                                            |
 | `STATUS_HOST`                   | `status.host`                  | `127.0.0.1`                        | Address to bind; use `0.0.0.0` to reach `/status` from outside the container                                                                                                           |
 | `DASHBOARD_TOKEN`               | `dashboard.token`              | unset                              | Logs in to the [dashboard](dashboard.md) and `/status` (16+ characters). Unset: locked. Secret: env only                                                                               |
+| `CONFIG_ENCRYPTION_KEY`         | `secrets.encryptionKey`        | unset                              | Encrypts [secrets entered in the dashboard](#secrets-entered-in-the-dashboard): 32 bytes in base64 (`openssl rand -base64 32`). Unset: they can't be stored. Secret: env only          |
 | `DASHBOARD_HOME_URL`            | `dashboard.homeUrl`            | unset                              | http(s) link shown on the dashboard's landing page and sidebar (a blog, GitHub profile, …)                                                                                             |
 | `PLAUSIBLE_SCRIPT_URL`          | `dashboard.plausibleScriptUrl` | unset                              | https URL of a Plausible tracking script; set, dashboard pages load it ([analytics](dashboard.md#analytics))                                                                           |
 | `PLAUSIBLE_DOMAIN`              | `dashboard.plausibleDomain`    | unset                              | `data-domain` for Plausible's classic `script.js`; per-site `pa-*.js` scripts don't need it                                                                                            |
@@ -139,7 +140,7 @@ prodApi:
   repos:
     example-org/web-app:
       baseUrl: https://app.example.com/api
-      tokenEnv: PROD_API_TOKEN_WEB_APP # the variable holding the key, never the key itself
+      tokenEnv: PROD_API_TOKEN_WEB_APP # optional: the variable holding the key, never the key itself
       notes: GET /admin/settings lists which integrations are configured. # optional, for Claude
 ```
 
@@ -148,8 +149,9 @@ dispatcher; it's the only thing keeping a run from changing production.
 
 How the key is kept contained:
 
-- It lives only in its environment variable, which must be named
-  `PROD_API_TOKEN_<NAME>`. Every value of such a variable is redacted from the
+- It's entered on the project's Settings tab and stored encrypted (below), or
+  lives in an environment variable, which must be named
+  `PROD_API_TOKEN_<NAME>`. The stored one wins. Every such value is redacted from the
   logs, the dashboard and everything the dispatcher sends to Gitea (comments,
   issues, PRs), from startup on.
 - `PROD_API_TOKEN_*` variables are stripped from every child process. A run gets
@@ -162,6 +164,31 @@ How the key is kept contained:
 Claude reports what it checked (or assumed) in the report's `productionCheck`,
 which the PR description shows. A repo without an entry gets a prompt saying
 production isn't visible, so its runs record their assumptions instead.
+
+### Secrets entered in the dashboard
+
+Set `CONFIG_ENCRYPTION_KEY` to store a project's production API token from its
+[Settings tab](dashboard.md#project-settings), with no redeploy per project:
+
+```sh
+openssl rand -base64 32
+```
+
+Tokens are encrypted with AES-256-GCM in the state database. The dashboard can
+set, replace and clear one, and shows whether it's set, but never the value.
+A token is tied to its repo and to the host of its base URL: point the base URL
+at another host and the token isn't sent until you enter it again.
+
+**Back the key up.** Stored tokens can't be read without it. With a missing,
+malformed or different key the dispatcher still runs, stored tokens are
+unavailable, the Settings tab says why, and tokens from env keep working. If the
+old key is gone, clear every stored token (this works without the key), then
+enter them again under the new one.
+
+The encryption protects copies of the database, such as backups. It doesn't
+protect against someone who controls the running container: Claude's runs share
+its user account, and the key is in the dispatcher's environment, as
+`GITEA_TOKEN` is.
 
 ### How a run's model, effort and turn limit are chosen
 

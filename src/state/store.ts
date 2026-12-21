@@ -216,6 +216,21 @@ export interface DigestRow {
   item: string;
 }
 
+/** A secret as stored: ciphertext, and what it's bound to. */
+export interface SealedSecret {
+  repo: string;
+  name: string;
+  /** The origin it may be sent to. */
+  origin: string;
+  iv: Buffer;
+  tag: Buffer;
+  ciphertext: Buffer;
+  updatedAt: string;
+}
+
+const SELECT_SECRET =
+  "SELECT repo, name, origin, iv, tag, ciphertext, updated_at AS updatedAt FROM secret";
+
 /** What intake did with alerts, per class (bugsink/triage.ts). */
 export type TriageCounts = Record<"filed" | "config" | "ignored" | "burst" | "stale", number>;
 
@@ -893,6 +908,33 @@ export class StateStore {
          ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       )
       .run(key, value);
+  }
+
+  // --- Secrets (encrypted by src/secrets.ts) ---------------------------------
+
+  getSecret(repo: string, name: string): SealedSecret | undefined {
+    return this.db.prepare(`${SELECT_SECRET} WHERE repo = ? AND name = ?`).get(repo, name) as
+      SealedSecret | undefined;
+  }
+
+  listSecrets(): SealedSecret[] {
+    return this.db.prepare(`${SELECT_SECRET} ORDER BY repo, name`).all() as SealedSecret[];
+  }
+
+  saveSecret(secret: Omit<SealedSecret, "updatedAt">): void {
+    this.db
+      .prepare(
+        `INSERT INTO secret (repo, name, origin, iv, tag, ciphertext, updated_at)
+         VALUES (@repo, @name, @origin, @iv, @tag, @ciphertext, @updatedAt)
+         ON CONFLICT (repo, name) DO UPDATE SET
+           origin = excluded.origin, iv = excluded.iv, tag = excluded.tag,
+           ciphertext = excluded.ciphertext, updated_at = excluded.updated_at`,
+      )
+      .run({ ...secret, updatedAt: this.now().toISOString() });
+  }
+
+  deleteSecret(repo: string, name: string): void {
+    this.db.prepare("DELETE FROM secret WHERE repo = ? AND name = ?").run(repo, name);
   }
 
   // --- Settings -------------------------------------------------------------
