@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Issue, PullRequest } from "../gitea/types.js";
-import { orderStack, rebuildFromGitea, type RebuildClient } from "./rebuild.js";
+import { rebuildFromGitea, type RebuildClient } from "./rebuild.js";
 import { StateStore } from "./store.js";
 
 const REPO = { owner: "org", name: "repo" };
@@ -64,7 +64,7 @@ describe("rebuildFromGitea", () => {
     ]);
   });
 
-  it("restores an empty store from labels and open PRs", async () => {
+  it("restores an empty store from labels and the oldest open PR for the issue", async () => {
     const store = StateStore.inMemory();
     const { client, calls } = fakeClient(
       [issue(4, ["type:feature", "claude:in-review"])],
@@ -92,7 +92,7 @@ describe("rebuildFromGitea", () => {
       },
     ]);
     expect(report).toEqual({
-      restored: [{ repo: "org/repo", issue: 4, state: "in-review", prStack: [11, 12] }],
+      restored: [{ repo: "org/repo", issue: 4, state: "in-review", prStack: [11] }],
       released: [],
       conflicts: [],
       failed: [],
@@ -100,11 +100,11 @@ describe("rebuildFromGitea", () => {
     expect(store.getWork("org/repo", 4)).toMatchObject({
       state: "in-review",
       branch: "claude/4-x",
-      prStack: [11, 12],
+      prStack: [11],
     });
   });
 
-  it("restores a PR assigned to the bot as its own stack", async () => {
+  it("restores a PR assigned to the bot as its own PR", async () => {
     const store = StateStore.inMemory();
     const { client } = fakeClient(
       [issue(21, ["claude:in-review"], undefined, ["bot"], true)],
@@ -212,21 +212,5 @@ describe("rebuildFromGitea", () => {
 
     expect(report.restored.map((r) => r.repo)).toEqual(["org/a"]);
     expect(report.released).toEqual([{ repo: "org/b", issue: 1 }]);
-  });
-});
-
-describe("orderStack", () => {
-  it("orders PRs bottom-up by base/head chaining", () => {
-    const stack = orderStack([pull(3, "c", "b"), pull(1, "a", "main"), pull(2, "b", "a")]);
-    expect(stack.map((p) => p.number)).toEqual([1, 2, 3]);
-  });
-
-  it("appends PRs that don't chain, oldest first", () => {
-    const stack = orderStack([pull(5, "x", "main"), pull(2, "a", "main"), pull(4, "b", "a")]);
-    expect(stack.map((p) => p.number)).toEqual([2, 4, 5]);
-  });
-
-  it("returns an empty stack for no PRs", () => {
-    expect(orderStack([])).toEqual([]);
   });
 });

@@ -68,7 +68,7 @@ babysitting, and the operator trusts what the bot did while they were away.
   reads. `claude-dispatcher` is the repo, package, image and compose service
   name, and appears in issue markers (`<!-- claude-dispatcher:… -->`) that state
   recovery parses, so those must never change. Other terms: run, phase, fix
-  round, PR stack, questions issue, usage-limit pause, pickups.
+  round, open PR, questions issue, usage-limit pause, pickups.
 
 ## Brand Commitments
 

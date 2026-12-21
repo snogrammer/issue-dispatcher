@@ -27,8 +27,9 @@ export const reportSchema = z.strictObject({
         body: z.string().describe("PR description for this branch (Markdown)."),
       }),
     )
+    .max(1)
     .describe(
-      "Branches with your commits, bottom of the stack first. Usually one. Each later branch must be based on the previous one.",
+      "The branch with your commits: exactly one when the outcome is completed, none otherwise. Work too large for one PR goes under followups, to be done after this PR merges.",
     ),
   decisions: z
     .array(

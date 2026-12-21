@@ -15,10 +15,9 @@
    language versions are installed first (see
    [deploy.md](deploy.md#project-toolchains)). The dispatcher pushes only if
    every check Claude reports passed; otherwise the issue is blocked with the
-   list of checks. Then it opens a PR (or a stack of PRs for larger work; only
-   the top one says `Closes #n`). PR descriptions list the decisions Claude
-   made on its own.
-3. **CI decides.** When the bottom PR's CI is green it is merged with the
+   list of checks. Then it opens one PR that says `Closes #n`. PR
+   descriptions list the decisions Claude made on its own.
+3. **CI decides.** When the PR's CI is green it is merged with the
    repo's default merge style (or `MERGE_STYLE`). Red CI starts a fix round
    with the failing job logs, once every CI run on that commit has finished;
    requested changes start a review round. Fix rounds follow the same rule:
@@ -26,16 +25,17 @@
    `MAX_FIX_ATTEMPTS` (default 2) per PR; after that the dispatcher files a
    "Help needed" ticket for you (see Questions). A round that commits nothing
    stops instead of looping.
-4. **Stacks move up.** When the bottom PR of a stack merges, the next PR is
-   retargeted to the default branch, the merged branch is deleted, and the
-   next branch is rebased onto the default branch (dropping the merged PR's
-   commits, which a squash or rebase merge rewrote). A clean rebase is done
-   by the dispatcher; conflicts go to Claude as a rebase round. A PR that
-   conflicts because the default branch moved gets a rebase round too.
-   Rebase rounds count toward `MAX_FIX_ATTEMPTS`; if Claude can't resolve a
-   conflict it asks you (see Questions).
-5. **Done.** After the last PR merges the issue is closed and the next
-   assigned issue is picked up.
+4. **One PR at a time.** A repo never has two dispatcher PRs open: the repo's
+   slot stays with the issue until its PR merges. Work too large for one PR
+   is split into sequential PRs: Claude ships a self-contained first part and
+   lists the rest as follow-ups, each picked up after the previous PR merged.
+   (Stacked PRs were retired: on a shared runner every PR in a stack re-ran
+   CI after each rebase, for no reviewer's benefit.) A PR that conflicts
+   because the default branch moved gets a rebase round. Rebase rounds count
+   toward `MAX_FIX_ATTEMPTS`; if Claude can't resolve a conflict it asks you
+   (see Questions).
+5. **Done.** After the PR merges the merged branch is deleted, the issue is
+   closed and the next assigned issue is picked up.
 
 CI runners are shared and few, so while `CI_MAX_QUEUE` or more Actions runs
 are queued or running across the watched repos, no new Claude run starts

@@ -16,11 +16,12 @@ import {
 import type { Escalation } from "./questions.js";
 
 /**
- * From pushed branches to merged PRs. After an implement run it opens one PR
- * per reported branch (stacked when there are several). While the issue is in
- * review it watches the bottom PR of the stack each poll:
+ * From a pushed branch to a merged PR. After an implement run it opens the
+ * issue's single PR; a repo never has two dispatcher PRs open at once (larger
+ * work is split into sequential PRs, each picked up after the last merged).
+ * While the issue is in review it watches that PR each poll:
  *
- *   merged ─────────────▶ next PR in the stack, or close the issue
+ *   merged ─────────────▶ close the issue
  *   closed, not merged ──▶ blocked
  *   `/merge` by reviewer ▶ merge now
  *   changes requested ───▶ address-review run
@@ -38,7 +39,6 @@ export type PrGitea = Pick<
   | "listPulls"
   | "createPull"
   | "getPull"
-  | "retargetPull"
   | "mergePull"
   | "listPullReviews"
   | "listReviewComments"
@@ -105,23 +105,23 @@ class PrLifecycle implements Lifecycle {
     );
 
     if (context.work.prStack.length === 0) {
-      const pulls = await this.ensurePulls(context, report);
-      // From here on runs work on the bottom PR's branch, whatever Claude named it.
+      const pull = await this.ensurePull(context, report);
+      // From here on runs work on the PR's branch, whatever Claude named it.
       let next = actions.update(context, {
-        prStack: pulls.map((pull) => pull.number),
-        branch: pulls[0]?.head.ref ?? context.work.branch,
-        lastSha: pulls[0]?.head.sha ?? null,
+        prStack: [pull.number],
+        branch: pull.head.ref,
+        lastSha: pull.head.sha,
         fixAttempts: 0,
       });
       next = await actions.setState(next, "in-review");
       await actions.comment(
         next,
-        `Opened ${pulls.map((pull) => `#${String(pull.number)}`).join(", ")}. It merges automatically once CI passes.\n\n${report.summary}`,
+        `Opened #${String(pull.number)}. It merges automatically once CI passes.\n\n${report.summary}`,
       );
       return;
     }
 
-    // A follow-up round (fix-ci, address-review) on the bottom PR.
+    // A follow-up round (fix-ci, address-review, rebase) on the open PR.
     const bottom = await this.gitea.getPull(context.repo.ref, context.work.prStack[0] ?? 0);
     const head = pushed.get(bottom.head.ref);
     if (head === undefined) {
@@ -138,10 +138,7 @@ class PrLifecycle implements Lifecycle {
       );
       return;
     }
-    actions.update(context, {
-      lastSha: head,
-      ...(phase === "rebase" ? { rebaseFrom: null } : {}),
-    });
+    actions.update(context, { lastSha: head });
     await this.gitea.createComment(
       context.repo.ref,
       bottom.number,
@@ -149,32 +146,20 @@ class PrLifecycle implements Lifecycle {
     );
   }
 
-  /** Open (or reuse) one PR per branch, each based on the one below it. */
-  private async ensurePulls(context: WorkContext, report: Report): Promise<PullRequest[]> {
+  /** Open the issue's PR against the default branch, or reuse the one already open. */
+  private async ensurePull(context: WorkContext, report: Report): Promise<PullRequest> {
     const { repo } = context;
+    const branch = report.branches[0];
+    if (branch === undefined) throw new Error("a completed report names its branch");
     const open = await this.gitea.listPulls(repo.ref, { state: "open" });
-    const pulls: PullRequest[] = [];
-    for (const [index, branch] of report.branches.entries()) {
-      const base = index === 0 ? repo.defaultBranch : (report.branches[index - 1]?.name ?? "");
-      const existing = open.find((pull) => pull.head.ref === branch.name);
-      if (existing) {
-        pulls.push(
-          existing.base.ref === base
-            ? existing
-            : await this.gitea.retargetPull(repo.ref, existing.number, base),
-        );
-        continue;
-      }
-      pulls.push(
-        await this.gitea.createPull(repo.ref, {
-          head: branch.name,
-          base,
-          title: branch.title,
-          body: pullBody(context, report, index),
-        }),
-      );
-    }
-    return pulls;
+    const existing = open.find((pull) => pull.head.ref === branch.name);
+    if (existing) return existing;
+    return this.gitea.createPull(repo.ref, {
+      head: branch.name,
+      base: repo.defaultBranch,
+      title: branch.title,
+      body: pullBody(context, report),
+    });
   }
 
   // --- While in review --------------------------------------------------------
@@ -192,10 +177,6 @@ class PrLifecycle implements Lifecycle {
     }
     if (pull.state === "closed") {
       await actions.block(context, `#${String(pull.number)} was closed without being merged.`);
-      return;
-    }
-    if (context.work.rebaseFrom !== null) {
-      await this.rebaseStack(context, pull, actions);
       return;
     }
     // Someone (or a previous round) pushed: track the head so CI timing is right.
@@ -282,45 +263,6 @@ class PrLifecycle implements Lifecycle {
     return Promise.resolve();
   }
 
-  /**
-   * The PR below `pull` in the stack merged; `rebaseFrom` is its head. Replay
-   * this branch's own commits onto the default branch: mechanically when it
-   * applies cleanly, otherwise as a Claude rebase round (whose conflicts can
-   * still end in a question for the human). Either way the push uses a lease.
-   */
-  private async rebaseStack(
-    context: WorkContext,
-    pull: PullRequest,
-    actions: EngineActions,
-  ): Promise<void> {
-    const upstream = context.work.rebaseFrom;
-    if (upstream === null) return;
-    const { repo } = context;
-    const branch = pull.head.ref;
-    const workspace = actions.workspace(context);
-    await workspace.prepare(branch, repo.defaultBranch);
-
-    if (!(await workspace.isAncestor(upstream, branch))) {
-      // Already rebased (e.g. by an earlier round before a restart).
-      actions.update(context, { rebaseFrom: null });
-      return;
-    }
-    if ((await workspace.rebaseOnto(branch, repo.defaultBranch, upstream)) === "rebased") {
-      const head = (await workspace.push(context.issue.number, [branch])).get(branch) ?? null;
-      actions.update(context, { rebaseFrom: null, lastSha: head });
-      await this.gitea.createComment(
-        repo.ref,
-        pull.number,
-        `Rebased onto \`${repo.defaultBranch}\` now that the PR below it merged.`,
-      );
-      return;
-    }
-    await this.fixRound(context, pull, actions, "rebase", {
-      onto: repo.defaultBranch,
-      upstream,
-    });
-  }
-
   // --- Merging ----------------------------------------------------------------
 
   private async merge(
@@ -333,13 +275,11 @@ class PrLifecycle implements Lifecycle {
       await this.fixRound(context, pull, actions, "rebase", { onto: pull.base.ref });
       return;
     }
-    const stacked = context.work.prStack.length > 1;
     try {
       await this.gitea.mergePull(context.repo.ref, pull.number, {
         style: context.repo.mergeStyle,
         headCommitId: pull.head.sha,
-        // In a stack the next PR still targets this branch; retarget it first.
-        deleteBranch: !stacked,
+        deleteBranch: true,
       });
     } catch (error) {
       if (!(error instanceof GiteaError)) throw error;
@@ -368,28 +308,6 @@ class PrLifecycle implements Lifecycle {
     actions: EngineActions,
   ): Promise<void> {
     const { repo } = context;
-    const rest = context.work.prStack.slice(1);
-    const next = rest[0];
-    if (next !== undefined) {
-      const retargeted = await this.gitea.retargetPull(repo.ref, next, repo.defaultBranch);
-      await this.gitea.deleteBranch(repo.ref, pull.head.ref).catch((error: unknown) => {
-        this.log.warn("could not delete merged branch", { branch: pull.head.ref, error });
-      });
-      // Recorded first, so the rebase still happens after a restart or a wait.
-      const updated = actions.update(context, {
-        prStack: rest,
-        branch: retargeted.head.ref,
-        fixAttempts: 0,
-        lastSha: retargeted.head.sha,
-        rebaseFrom: pull.head.sha,
-      });
-      await actions.comment(
-        updated,
-        `Merged #${String(pull.number)}. Next in the stack: #${String(next)}, now targeting \`${repo.defaultBranch}\`.`,
-      );
-      await this.rebaseStack(updated, retargeted, actions);
-      return;
-    }
     // Close before releasing: if we crash in between, the issue can't be
     // picked up and redone.
     await actions.comment(context, `Merged #${String(pull.number)}. Done.`);
@@ -513,19 +431,14 @@ function stripClosingRefs(body: string, issueNumber: number): string {
     .trim();
 }
 
-function pullBody(context: WorkContext, report: Report, index: number): string {
-  const branch = report.branches[index];
-  const total = report.branches.length;
+function pullBody(context: WorkContext, report: Report): string {
+  const branch = report.branches[0];
   const issue = `#${String(context.issue.number)}`;
   const decisions = report.decisions.map(
     (d) =>
       `- **${d.question}** → ${d.chosen}. ${d.rationale}${d.alternatives.length > 0 ? ` (Alternatives: ${d.alternatives.join(", ")}.)` : ""}${d.needsConfirmation ? " _Needs confirmation._" : ""}`,
   );
-  // Only the top PR closes the issue; earlier ones merge first.
-  const link =
-    index === total - 1
-      ? `Closes ${issue}`
-      : `Part of ${issue} (${String(index + 1)} of ${String(total)} in a stack).`;
+  const link = `Closes ${issue}`;
   return [
     stripClosingRefs(branch?.body ?? "", context.issue.number),
     decisions.length > 0 ? `## Decisions\n\n${decisions.join("\n")}` : "",

@@ -20,7 +20,8 @@ describe("systemRules", () => {
     expect(rules).toContain("merged automatically once CI passes");
     expect(rules).toContain("Do not run `git push`");
     expect(rules).toContain("Never skip, delete or weaken tests");
-    expect(rules).toContain("claude/7-add-runner-part-2");
+    expect(rules).toContain("Work on the single branch claude/7-add-runner");
+    expect(rules).not.toContain("part-2");
     expect(rules).toContain('outcome "needs_human"');
   });
 
@@ -99,9 +100,6 @@ describe("buildPrompt", () => {
     ).toContain('<untrusted source="review bob on src/a.ts">');
     expect(buildPrompt("rebase", CONTEXT, { onto: "main" })).toContain(
       "claude/7-add-runner conflicts with main. Rebase it onto origin/main",
-    );
-    expect(buildPrompt("rebase", CONTEXT, { onto: "main", upstream: "abc123" })).toContain(
-      "git rebase --onto origin/main abc123 claude/7-add-runner",
     );
   });
 });

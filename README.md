@@ -12,7 +12,7 @@ IssueDispatcher (repo and image: `claude-dispatcher`) lets
 to a bot user and the dispatcher:
 
 1. runs headless Claude Code on the repo to implement it, on its own branch;
-2. pushes the branch and opens a pull request (or a stack of them);
+2. pushes the branch and opens a pull request (one per repo at a time);
 3. waits for CI, sends failures and review feedback back to Claude, and merges
    when CI is green;
 4. collects questions and decisions it wants confirmed in one issue per ticket
@@ -32,7 +32,7 @@ Gitea.
                  ┌───────────────────────── IssueDispatcher ────────────────────────┐
  Gitea  ◀─ poll ─┤ engine: one slot per repo, labels as state, sessions in SQLite   │
  issues, PRs,    │   ├─ runner: claude -p (stream-json) in a per-repo git workspace │
- labels, CI      │   ├─ PR lifecycle: open, watch CI, fix rounds, merge, stacks     │
+ labels, CI      │   ├─ PR lifecycle: open, watch CI, fix rounds, merge, one PR     │
                  │   ├─ questions: one checklist issue per ticket for a human       │
                  │   └─ governors: usage limits, CI queue, session cap              │
                  └──────────────────────────────────────────────────────────────────┘

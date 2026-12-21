@@ -5,10 +5,7 @@ import { checkReport, reportJsonSchema, type Report } from "./report.js";
 const REPORT: Report = {
   outcome: "completed",
   summary: "Added the thing.",
-  branches: [
-    { name: "claude/7-runner", title: "Runner", body: "Part 1" },
-    { name: "claude/7-runner-part-2", title: "Runner 2", body: "Part 2" },
-  ],
+  branches: [{ name: "claude/7-runner", title: "Runner", body: "Part 1" }],
   decisions: [
     {
       question: "Which library?",

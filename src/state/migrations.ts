@@ -94,4 +94,9 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX bugsink_link_by_state ON bugsink_link (state);
   `,
+  `
+  -- Stacked PRs are gone (one open PR per repo, sequential PRs), and with them
+  -- the rebase of a stack's next branch.
+  ALTER TABLE issue_work DROP COLUMN rebase_from;
+  `,
 ];

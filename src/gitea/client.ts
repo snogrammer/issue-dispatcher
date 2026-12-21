@@ -261,11 +261,6 @@ export class GiteaClient {
     return this.http.request("PATCH", p`/repos/${owner}/${name}/pulls/${index}`, { body: input });
   }
 
-  /** Point a PR at a new base branch, e.g. after the PR below it in a stack merged. */
-  retargetPull(repo: RepoRef, index: number, base: string): Promise<PullRequest> {
-    return this.editPull(repo, index, { base });
-  }
-
   async mergePull({ owner, name }: RepoRef, index: number, input: MergePullInput): Promise<void> {
     await this.http.request("POST", p`/repos/${owner}/${name}/pulls/${index}/merge`, {
       body: {

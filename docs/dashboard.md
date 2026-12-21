@@ -21,7 +21,7 @@ proxy sends `X-Forwarded-Proto: https`.
 | **Config**       | Every runtime setting with its current value and where it comes from (default, file, env, dashboard), editable. Read-only settings are listed below                                                                                                                   |
 | **Logs**         | The last 1,000 log lines, then live as they're written. Filter by level or text, pause, clear                                                                                                                                                                         |
 
-Click an issue anywhere for its record (state, branch, PR stack, fix rounds) and a timeline of its runs with model, effort, outcome, cost, tokens and errors.
+Click an issue anywhere for its record (state, branch, open PR, fix rounds) and a timeline of its runs with model, effort, outcome, cost, tokens and errors.
 
 Overview, Projects and the issue page refresh every 5 seconds. On the board, a card that changes state glides to its new lane, a card with a Claude run in progress carries a moving border and a running timer, and an issue that finishes shows **Done** before it leaves. With reduced motion turned on in the OS, everything updates in place without animation.
 

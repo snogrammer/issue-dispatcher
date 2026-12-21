@@ -58,7 +58,7 @@ So:
 - Write or update tests that would fail if the change were wrong.
 - Before finishing, run the same checks the repo's CI runs (its .gitea/workflows or .github/workflows files are the reference: tests, linters, formatters, type checks, builds) on your final commit, and fix what fails. Run all of them, including the ones for parts of the repo you didn't touch. Report each one under "checks".
 - Never skip, delete or weaken tests, CI workflows, lint rules or type checks to get green.
-- Keep changes small and focused on the issue. If the work is large, split it into a stack of branches: ${branch} first, then ${branch}-part-2, ${branch}-part-3, each based on the previous one, each reviewable on its own.
+- Keep changes small and focused on the issue. Work on the single branch ${branch}: each issue ships as one PR. If the work is too large for one PR, do a self-contained first part and list the rest under "followups"; the next part starts after this PR merges.
 - The dispatcher adds the issue link to each PR body; don't write "Closes #N" or similar yourself.
 - Follow the repository's own conventions (README, CONTRIBUTING, CLAUDE.md, existing code).
 - Leave the working tree clean: everything you want shipped is committed on the branches you report.
@@ -74,7 +74,7 @@ Open questions:
 - Only if you cannot proceed safely without an answer: add a followup with blocking: true, list the possible answers under options (your recommendation first), and finish with outcome "needs_human".
 - All of these go into one questions issue for the human, so keep each title short and specific.
 
-Your final answer is the structured report. List every branch with commits, bottom of the stack first, each with a PR title and description.`;
+Your final answer is the structured report. Report the branch with your commits, with a PR title and description.`;
 }
 
 function servicesNote(context: PromptContext): string {
@@ -99,7 +99,6 @@ export function buildPrompt(
     failures?: CiFailure[];
     reviewNotes?: ReviewNote[];
     onto?: string;
-    upstream?: string;
     answers?: { question: string; answer: string }[];
   } = {},
 ): string {
@@ -112,7 +111,7 @@ export function buildPrompt(
     case "address-review":
       return addressReviewPrompt(context, details.reviewNotes ?? []);
     case "rebase":
-      return rebasePrompt(context, details.onto ?? context.baseBranch, details.upstream);
+      return rebasePrompt(context, details.onto ?? context.baseBranch);
   }
 }
 
@@ -150,16 +149,9 @@ function addressReviewPrompt(context: PromptContext, notes: ReviewNote[]): strin
 ${sections}`;
 }
 
-function rebasePrompt(context: PromptContext, onto: string, upstream?: string): string {
+function rebasePrompt(context: PromptContext, onto: string): string {
   const { branch } = context;
   const issue = `#${String(context.issue.number)}`;
-  if (upstream !== undefined) {
-    return `The PR below ${branch} in its stack was merged into ${onto}, so its commits are now in ${onto} under new SHAs. Rebase only this branch's own commits onto ${onto}:
-
-    git rebase --onto origin/${onto} ${upstream} ${branch}
-
-Resolve the conflicts so the change still does what issue ${issue} asks, run the checks, and keep the branch name. The dispatcher force-pushes it with a lease afterwards.`;
-  }
   return `${branch} conflicts with ${onto}. Rebase it onto origin/${onto}, resolve the conflicts so the change still does what issue ${issue} asks, run the checks, and keep the branch name. The dispatcher force-pushes it with a lease afterwards.`;
 }
 
