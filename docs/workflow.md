@@ -37,8 +37,19 @@
    because the default branch moved gets a rebase round. Rebase rounds count
    toward `MAX_FIX_ATTEMPTS`; if Claude can't resolve a conflict it asks you
    (see Questions).
-5. **Done.** After the PR merges the merged branch is deleted, the issue is
-   closed and the next assigned issue is picked up.
+5. **Followed into production.** For a repo with a deploy target
+   (`deploy.repos`, see [config.md](config.md#post-merge-follow-through)) the
+   issue stays open after the merge, holding the repo's slot, until the deploy
+   workflow's run for the merge commit succeeded, the health URLs answer 2xx,
+   the version URL reports the merge commit, and Bugsink has shown no new or
+   regressed issue in the mapped projects for `errorWatchMin` minutes. The PR
+   body says "For #n" instead of `Closes #n`, so Gitea doesn't close the issue
+   at the merge. A failed deploy, health or version check (or one still
+   waiting after `timeoutMin`) blocks the issue and files a ticket for
+   `HUMAN_REVIEWER`; new errors block it too, and Bugsink intake files them
+   for the bot.
+6. **Done.** The merged branch is deleted, the issue is closed and the next
+   assigned issue is picked up.
 
 CI runners are shared and few, so while `CI_MAX_QUEUE` or more Actions runs
 are queued or running across the watched repos, no new Claude run starts

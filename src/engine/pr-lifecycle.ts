@@ -3,6 +3,7 @@ import type { Report } from "../claude/report.js";
 import type { Config, Phase } from "../config/schema.js";
 import type { GiteaClient } from "../gitea/client.js";
 import { GiteaError } from "../gitea/http.js";
+import type { BugsinkClient } from "../bugsink/client.js";
 import type { CombinedStatus, PullRequest, WorkflowRun } from "../gitea/types.js";
 import { silentLogger, type Logger } from "../log.js";
 import {
@@ -14,6 +15,7 @@ import {
   type WorkContext,
   type WorkspaceLike,
 } from "./lifecycle.js";
+import { followThrough, type FollowProbe, type FollowResult } from "./follow-through.js";
 import type { Escalation } from "./questions.js";
 
 /**
@@ -51,6 +53,7 @@ export type PrGitea = Pick<
   | "createComment"
   | "deleteBranch"
   | "closeIssue"
+  | "createIssue"
 >;
 
 export interface PrLifecycleDeps {
@@ -58,6 +61,10 @@ export interface PrLifecycleDeps {
   gitea: PrGitea;
   now?: () => Date;
   log?: Logger;
+  /** For the errors step of post-merge follow-through; omitted, it's skipped. */
+  bugsink?: Pick<BugsinkClient, "recentIssues">;
+  /** For health and version URLs (tests replace it). */
+  fetch?: typeof fetch;
 }
 
 const LOG_TAIL_LINES = 150;
@@ -75,6 +82,8 @@ class PrLifecycle implements Lifecycle {
   private readonly gitea: PrGitea;
   private readonly now: () => Date;
   private readonly log: Logger;
+  private readonly bugsink: PrLifecycleDeps["bugsink"];
+  private readonly fetchImpl: typeof fetch;
   /**
    * PR heads whose last merge attempt failed. Gitea can refuse a merge
    * transiently (seen live: 405 right after another merge attempt), so the
@@ -87,6 +96,8 @@ class PrLifecycle implements Lifecycle {
     this.gitea = deps.gitea;
     this.now = deps.now ?? (() => new Date());
     this.log = deps.log ?? silentLogger;
+    this.bugsink = deps.bugsink;
+    this.fetchImpl = deps.fetch ?? fetch;
   }
 
   // --- After a run ------------------------------------------------------------
@@ -161,7 +172,7 @@ class PrLifecycle implements Lifecycle {
       head: branch.name,
       base: repo.defaultBranch,
       title: branch.title,
-      body: pullBody(context, report),
+      body: pullBody(context, report, this.config.deploy.repos[repo.fullName] !== undefined),
     });
   }
 
@@ -310,14 +321,128 @@ class PrLifecycle implements Lifecycle {
     pull: PullRequest,
     actions: EngineActions,
   ): Promise<void> {
+    const target = this.config.deploy.repos[context.repo.fullName];
+    if (target === undefined) {
+      await this.done(context, `Merged #${String(pull.number)}. Done.`, actions);
+      return;
+    }
+
+    // Follow the merge into production before calling it done (#87).
+    let current = context;
+    if (current.work.mergedSha === null) {
+      const sha =
+        pull.merge_commit_sha ??
+        (await this.gitea.getPull(context.repo.ref, pull.number)).merge_commit_sha;
+      if (sha === null) return; // Gitea hasn't recorded it yet; next poll.
+      current = actions.update(current, {
+        mergedSha: sha,
+        mergedAt: this.now().toISOString(),
+      });
+      await actions.comment(
+        current,
+        `Merged #${String(pull.number)} as ${sha.slice(0, 7)}. Following it to production before closing this issue.`,
+      );
+    }
+    const result = await followThrough({
+      target,
+      mergeSha: current.work.mergedSha ?? "",
+      mergedAt: new Date(current.work.mergedAt ?? this.now().toISOString()),
+      now: this.now(),
+      bugsinkProjects: Object.entries(this.config.bugsink.projects)
+        .filter(([, repo]) => repo === context.repo.fullName)
+        .map(([id]) => id),
+      probe: this.probe(context),
+    });
+    await this.onFollowThrough(current, pull, result, actions);
+  }
+
+  private async onFollowThrough(
+    context: WorkContext,
+    pull: PullRequest,
+    result: FollowResult,
+    actions: EngineActions,
+  ): Promise<void> {
+    const sha = (context.work.mergedSha ?? "").slice(0, 7);
+    if (result.kind === "waiting") {
+      this.log.debug("following deploy", {
+        repo: context.repo.fullName,
+        issue: context.issue.number,
+        step: result.step,
+        detail: result.detail,
+      });
+      return;
+    }
+    if (result.kind === "done") {
+      await this.done(
+        context,
+        [
+          `Merged #${String(pull.number)} and verified ${sha} in production. Done.`,
+          ...result.notes,
+        ].join(" "),
+        actions,
+      );
+      return;
+    }
+    const step = {
+      deploy: "the deploy",
+      health: "the health check",
+      version: "the version check",
+      errors: "the Bugsink check",
+    }[result.step];
+    const issues = (result.issues ?? []).map(
+      (issue) =>
+        `- ${issue.friendly_id ?? issue.id}: ${issue.calculated_type ?? "Error"}${issue.calculated_value ? `: ${issue.calculated_value}` : ""} (first seen ${issue.first_seen})`,
+    );
+    if (result.step !== "errors") {
+      // A deploy or health problem is the human's to look at.
+      const followUp = await this.gitea.createIssue(context.repo.ref, {
+        title: `Deploy of #${String(pull.number)} (${sha}) failed ${step}`,
+        body: `#${String(pull.number)} for #${String(context.issue.number)} merged, but ${step} failed:\n\n${result.detail}\n\n#${String(context.issue.number)} stays open until this is sorted out.`,
+        assignees: [this.config.humanReviewer],
+      });
+      await actions.block(
+        context,
+        `#${String(pull.number)} merged as ${sha}, but ${step} failed: ${result.detail}\n\nFiled #${String(followUp.number)}. This issue stays open; close it once production is right.`,
+      );
+      return;
+    }
+    // New errors reach the bot through Bugsink intake, one issue each.
+    await actions.block(
+      context,
+      `#${String(pull.number)} is live as ${sha}, but ${step} failed: ${result.detail}\n\n${issues.join("\n")}\n\nThis issue stays open. Bugsink intake files each new error for the bot; close this issue once they're understood.`,
+    );
+  }
+
+  /** Close the issue, then release the slot: if we crash in between, it can't be redone. */
+  private async done(context: WorkContext, message: string, actions: EngineActions): Promise<void> {
     const { repo } = context;
-    // Close before releasing: if we crash in between, the issue can't be
-    // picked up and redone.
-    await actions.comment(context, `Merged #${String(pull.number)}. Done.`);
+    await actions.comment(context, message);
     if (context.issue.state === "open") {
       await this.gitea.closeIssue(repo.ref, context.issue.number);
     }
     await actions.finish(context, "done");
+  }
+
+  private probe(context: WorkContext): FollowProbe {
+    const get = async (url: string) => {
+      try {
+        const response = await this.fetchImpl(url, {
+          signal: AbortSignal.timeout(15_000),
+          headers: { Accept: "application/json" },
+        });
+        return { status: response.status, body: await response.text() };
+      } catch {
+        return { status: 0, body: "" };
+      }
+    };
+    const bugsink = this.bugsink;
+    return {
+      runs: (sha) => this.gitea.listWorkflowRuns(context.repo.ref, { headSha: sha }),
+      get,
+      ...(bugsink === undefined
+        ? {}
+        : { bugsinkIssues: (project: string) => bugsink.recentIssues(project) }),
+    };
   }
 
   // --- Signals from humans and CI ---------------------------------------------
@@ -434,14 +559,18 @@ function stripClosingRefs(body: string, issueNumber: number): string {
     .trim();
 }
 
-function pullBody(context: WorkContext, report: Report): string {
+function pullBody(context: WorkContext, report: Report, followed: boolean): string {
   const branch = report.branches[0];
   const issue = `#${String(context.issue.number)}`;
   const decisions = report.decisions.map(
     (d) =>
       `- **${d.question}** → ${d.chosen}. ${d.rationale}${d.alternatives.length > 0 ? ` (Alternatives: ${d.alternatives.join(", ")}.)` : ""}${d.needsConfirmation ? " _Needs confirmation._" : ""}`,
   );
-  const link = `Closes ${issue}`;
+  // With follow-through the dispatcher closes the issue once the deploy is
+  // verified; a closing keyword would have Gitea close it at the merge.
+  const link = followed
+    ? `For ${issue}, which closes once the deploy is verified in production.`
+    : `Closes ${issue}`;
   return [
     stripClosingRefs(branch?.body ?? "", context.issue.number),
     decisions.length > 0 ? `## Decisions\n\n${decisions.join("\n")}` : "",

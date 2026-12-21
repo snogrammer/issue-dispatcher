@@ -99,4 +99,10 @@ export const MIGRATIONS: readonly string[] = [
   -- the rebase of a stack's next branch.
   ALTER TABLE issue_work DROP COLUMN rebase_from;
   `,
+  `
+  -- Post-merge follow-through (#87): the merge commit being followed into
+  -- production, and when it merged (the deploy timeout counts from there).
+  ALTER TABLE issue_work ADD COLUMN merged_sha TEXT;
+  ALTER TABLE issue_work ADD COLUMN merged_at TEXT;
+  `,
 ];

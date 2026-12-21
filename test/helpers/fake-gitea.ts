@@ -211,13 +211,20 @@ export class FakeGitea implements EngineGitea {
   }
 
   /** An Actions run that's queued or running (or done, with a conclusion). */
-  addRun(repo: string, sha: string, status: RunStatus, conclusion: string | null = null): void {
+  addRun(
+    repo: string,
+    sha: string,
+    status: RunStatus,
+    conclusion: string | null = null,
+    path?: string,
+  ): void {
     const id = this.nextId++;
     this.runs.push({
       repo,
       id,
       status,
       conclusion,
+      ...(path === undefined ? {} : { path }),
       event: "pull_request",
       head_branch: null,
       head_sha: sha,
@@ -452,6 +459,7 @@ export class FakeGitea implements EngineGitea {
     this.merges.push({ repo: key(ref), pull: index, input });
     pull.merged = true;
     pull.state = "closed";
+    pull.merge_commit_sha = `merge-${String(index)}-0000000`;
     const twin = this.repoIssues(key(ref)).get(index);
     if (twin?.pull_request) twin.state = "closed";
     if (input.deleteBranch) this.deletedBranches.push(pull.head.ref);

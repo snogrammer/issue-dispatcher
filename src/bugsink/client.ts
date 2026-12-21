@@ -34,6 +34,19 @@ interface EventList {
   results: { id: string }[];
 }
 
+/** An issue as Bugsink's API lists it; only the fields the dispatcher reads. */
+export interface BugsinkIssue {
+  id: string;
+  friendly_id?: string;
+  first_seen: string;
+  last_seen: string;
+  calculated_type?: string;
+  calculated_value?: string;
+  digested_event_count?: number;
+  /** Releases the issue was marked fixed in; non-empty for a regression. */
+  fixed_at?: string[];
+}
+
 export class BugsinkClient {
   private readonly apiRoot: string;
   private readonly fetchImpl: typeof fetch;
@@ -55,6 +68,15 @@ export class BugsinkClient {
 
   async comment(issueId: string, comment: string): Promise<void> {
     await this.send("POST", "/issue-comments/", { issue: issueId, comment });
+  }
+
+  /** A project's issues, most recently seen first (the first page). */
+  async recentIssues(projectId: string): Promise<BugsinkIssue[]> {
+    const query = new URLSearchParams({ project: projectId, order: "desc", sort: "last_seen" });
+    const page = JSON.parse(await this.send("GET", `/issues/?${query.toString()}`)) as {
+      results: BugsinkIssue[];
+    };
+    return page.results;
   }
 
   /** The newest event's stacktrace as Markdown, or undefined if the issue has no events. */

@@ -129,6 +129,12 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
     help: `Model/effort/turn routing: default, phases, repos, modelLabels. Efforts: ${EFFORT_LEVELS.join(", ")}`,
   },
   {
+    key: "deploy.repos",
+    type: "json",
+    group: "Repos",
+    help: "Post-merge follow-through per owner/repo: workflow, healthUrls, versionUrl, versionField, timeoutMin, errorWatchMin",
+  },
+  {
     key: "repos",
     type: "list",
     group: "Repos",
