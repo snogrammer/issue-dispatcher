@@ -58,6 +58,14 @@ export const EDITABLE_KEYS: readonly EditableKey[] = [
     help: "Don't start runs while this many Actions runs are queued or running",
   },
   {
+    key: "digestHourUtc",
+    type: "int",
+    group: "Merging",
+    min: 0,
+    max: 23,
+    help: "UTC hour when the day's non-blocking questions are posted as one digest issue per repo",
+  },
+  {
     key: "maxFixAttempts",
     type: "int",
     group: "Merging",

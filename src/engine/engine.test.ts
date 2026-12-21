@@ -171,7 +171,8 @@ describe("picking up issues", () => {
 
     expect(store.activeIssue(A)).toBe(3);
     expect(gitea.labelNames(A, 3)).toEqual(["claude:working", "priority:high"]);
-    expect(gitea.commentsOn(A, 3)).toEqual(["Picked up by bot. Working on `claude/3-issue-3`."]);
+    expect(gitea.commentsOn(A, 3)).toHaveLength(1);
+    expect(gitea.commentsOn(A, 3)[0]).toContain("Picked up by bot. Working on `claude/3-issue-3`.");
     expect(runner.requests[0]).toMatchObject({
       phase: "implement",
       issue: 3,
@@ -485,14 +486,16 @@ describe("usage limits", () => {
 
     await cycle(engine);
     expect(store.getGovernor().pausedUntil).toEqual(new Date("2026-06-01T00:15:00Z"));
-    expect(gitea.commentsOn(A, 1).at(-1)).toBe(
+    expect(gitea.commentsOn(A, 1).at(-1)).toContain(
       "Paused: Claude's usage limit was reached. Work continues after 2026-06-01T00:15:00.000Z.",
     );
 
     clock.now = new Date("2026-06-01T00:15:00Z");
     await cycle(engine);
     expect(store.getGovernor().pausedUntil).toEqual(new Date("2026-06-01T00:45:00Z"));
-    expect(gitea.commentsOn(A, 1).filter((c) => c.startsWith("Paused:"))).toHaveLength(2);
+    // One status comment, edited: both pauses are in its timeline (#90).
+    expect(gitea.commentsOn(A, 1)).toHaveLength(1);
+    expect(gitea.commentsOn(A, 1)[0]?.match(/Paused: Paused:/g)).toHaveLength(2);
 
     clock.now = new Date("2026-06-01T00:45:00Z");
     await cycle(engine);
@@ -605,7 +608,7 @@ describe("unusable Claude credentials", () => {
     expect(gitea.labelNames(A, 1)).toEqual(["claude:working"]);
     expect(store.activeIssue(B)).toBeNull();
     expect(store.getGovernor().pausedUntil).toEqual(new Date("2026-06-01T00:15:00Z"));
-    expect(gitea.commentsOn(A, 1).at(-1)).toBe(
+    expect(gitea.commentsOn(A, 1).at(-1)).toContain(
       "Paused: Claude Code can't authenticate (Not logged in · Please run /login); check CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY. Retrying after 2026-06-01T00:15:00.000Z.",
     );
 
@@ -741,7 +744,7 @@ describe("humans steering", () => {
     expect(store.activeIssue(A)).toBeNull();
     expect(store.getWork(A, 1)?.state).toBe("abandoned");
     expect(gitea.labelNames(A, 1)).toEqual([]);
-    expect(gitea.commentsOn(A, 1).at(-1)).toBe(
+    expect(gitea.commentsOn(A, 1).at(-1)).toContain(
       "Stopped: bot was unassigned. Any open PRs were left as they are.",
     );
     expect(store.recentRuns()[0]?.exit).toBe("aborted");

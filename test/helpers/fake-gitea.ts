@@ -356,6 +356,21 @@ export class FakeGitea implements EngineGitea {
     });
   }
 
+  editComment(ref: RepoRef, commentId: number, body: string): Promise<Comment> {
+    const comment = this.comments.find((c) => c.id === commentId && c.repo === key(ref));
+    if (!comment) return Promise.reject(new GiteaError("PATCH", "/comments", 404, "not found"));
+    this.calls.push(`editComment ${key(ref)}#${String(comment.issue)}`);
+    comment.body = body;
+    return Promise.resolve({
+      id: commentId,
+      body,
+      user: user(this.botLogin),
+      html_url: "",
+      created_at: "",
+      updated_at: "",
+    });
+  }
+
   listDependencies(ref: RepoRef, index: number): Promise<Issue[]> {
     const blockers = this.dependencies.get(`${key(ref)}#${String(index)}`) ?? [];
     return Promise.resolve(blockers.map((n) => structuredClone(this.issue(key(ref), n))));

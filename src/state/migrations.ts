@@ -119,4 +119,28 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (day, project, class)
   );
   `,
+  `
+  -- Quieter by default (#90): each issue's one status comment, edited in
+  -- place, and the non-blocking questions that wait for the daily digest.
+  CREATE TABLE status_comment (
+    repo       TEXT NOT NULL,
+    issue      INTEGER NOT NULL,
+    comment_id INTEGER,
+    timeline   TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (repo, issue)
+  );
+
+  CREATE TABLE digest_item (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo       TEXT NOT NULL,
+    issue      INTEGER NOT NULL,
+    issue_title TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    item       TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    posted_at  TEXT,
+    UNIQUE (repo, issue, key)
+  );
+  CREATE INDEX digest_item_pending ON digest_item (posted_at);
+  `,
 ];
