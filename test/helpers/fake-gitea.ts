@@ -331,8 +331,9 @@ export class FakeGitea implements EngineGitea {
       )
       .filter(
         (issue) =>
+          // Like Gitea: an issue must carry every label asked for.
           filter.labels === undefined ||
-          issue.labels.some((label) => filter.labels?.includes(label.name)),
+          filter.labels.every((name) => issue.labels.some((label) => label.name === name)),
       )
       // Gitea returns newest first.
       .sort((a, b) => b.number - a.number);

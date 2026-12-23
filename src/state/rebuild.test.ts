@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Issue, PullRequest } from "../gitea/types.js";
+import { FakeGitea } from "../../test/helpers/fake-gitea.js";
 import { rebuildFromGitea, type RebuildClient } from "./rebuild.js";
 import { StateStore } from "./store.js";
 
@@ -44,6 +45,26 @@ function fakeClient(issues: Issue[], pulls: PullRequest[] = []) {
 }
 
 describe("rebuildFromGitea", () => {
+  it("keeps a held issue across a restart against Gitea's all-labels filter", async () => {
+    // Gitea's `labels` query returns issues carrying every label given, so
+    // filtering by all three state labels at once matched nothing, and each
+    // startup released the slot while the label stayed: the issue was stuck.
+    const gitea = new FakeGitea("bot");
+    gitea.addRepo("org/repo");
+    gitea.addIssue("org/repo", { number: 4, labels: ["claude:working"] });
+    gitea.addIssue("org/repo", { number: 5, labels: ["claude:working"], assignees: ["human"] });
+    const store = StateStore.inMemory();
+    store.claim("org/repo", 4, { state: "working", branch: "claude/4-x" });
+
+    const report = await rebuildFromGitea(store, gitea, OPTIONS);
+
+    expect(report.released).toEqual([]);
+    expect(report.restored).toEqual([
+      { repo: "org/repo", issue: 4, state: "working", prStack: [] },
+    ]);
+    expect(store.activeIssue("org/repo")).toBe(4);
+  });
+
   it("records a repo Gitea won't answer for and still rebuilds the rest", async () => {
     const store = StateStore.inMemory();
     const broken = { owner: "org", name: "no-issues" };
@@ -77,20 +98,8 @@ describe("rebuildFromGitea", () => {
 
     const report = await rebuildFromGitea(store, client, OPTIONS);
 
-    expect(calls[0]).toEqual([
-      "listIssues",
-      REPO,
-      { assignee: "bot", labels: ["claude:working", "claude:in-review", "claude:blocked"] },
-    ]);
-    expect(calls[1]).toEqual([
-      "listIssues",
-      REPO,
-      {
-        assignee: "bot",
-        labels: ["claude:working", "claude:in-review", "claude:blocked"],
-        type: "pulls",
-      },
-    ]);
+    expect(calls[0]).toEqual(["listIssues", REPO, { assignee: "bot" }]);
+    expect(calls[1]).toEqual(["listIssues", REPO, { assignee: "bot", type: "pulls" }]);
     expect(report).toEqual({
       restored: [{ repo: "org/repo", issue: 4, state: "in-review", prStack: [11] }],
       released: [],

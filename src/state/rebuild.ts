@@ -1,4 +1,4 @@
-import { issueFromBranch, stateFromLabels, stateLabels, type ActiveState } from "../conventions.js";
+import { issueFromBranch, stateFromLabels, type ActiveState } from "../conventions.js";
 import type { GiteaClient } from "../gitea/client.js";
 import type { RepoRef } from "../gitea/types.js";
 import type { StateStore } from "./store.js";
@@ -65,16 +65,16 @@ async function rebuildRepo(
   report: RebuildReport,
 ): Promise<void> {
   const repo = `${repoRef.owner}/${repoRef.name}`;
-  const labels = stateLabels(options.labelPrefix);
   // Gitea lists issues and PRs apart; PRs assigned to the bot hold slots too.
-  const filter = { assignee: options.botUsername, labels };
+  // No label filter: Gitea's `labels` matches issues carrying *all* the given
+  // labels, so asking for the three state labels at once returns nothing, and
+  // every held slot was released on startup (checked on Gitea 1.27).
+  const filter = { assignee: options.botUsername };
   const issues = [
     ...(await client.listIssues(repoRef, filter)),
     ...(await client.listIssues(repoRef, { ...filter, type: "pulls" })),
   ];
-  // Re-check assignee and labels locally: Gitea drops label names that don't
-  // exist from the filter, and with none left it returns every assigned issue
-  // (seen on 1.27). Don't trust the server-side filters alone.
+  // Check assignee and state labels locally; don't trust server-side filters.
   const active = issues
     .filter((issue) => (issue.assignees ?? []).some((user) => user.login === options.botUsername))
     .map((issue) => ({
